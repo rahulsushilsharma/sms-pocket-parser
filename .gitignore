@@ -1,0 +1,7 @@
+out/
+__pycache__/
+*.mnn
+*.mnn.weight
+*.mtok
+*.tgz
+*.zip
