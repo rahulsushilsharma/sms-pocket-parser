@@ -12,6 +12,8 @@ Model weights and the model card: Hugging Face (link added at release). `model_c
 |---|---|
 | `tools/synth.py` | template-generated synthetic SMS with ground-truth labels |
 | `tools/finee.py` | ingests [finee-dataset](https://huggingface.co/datasets/Ranjit0034/finee-dataset), labelled by a rule-based parser |
+| `tools/resynth.py` | re-fills masked private SMS formats with fake values (needs a private masked inbox; shipped for method) |
+| `tools/leak_check.py` | checks a train set carries no digits, UPI IDs, names or merchants from real messages |
 | `tools/build_sets.py` | merges sources into `train.jsonl` with per-template caps (`--no-real --extra ...`) |
 | `tools/train_colab.py` | LoRA training, eval and MNN export; Colab cells (`# %%`), L4 GPU, about 4 min |
 | `tools/ft_eval.py` | scores an MNN model on a labelled set (`--set FILE`) |

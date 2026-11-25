@@ -55,6 +55,19 @@ TEMPLATES = [
     ("SPEND", "DEBIT", "CARD", "CREDIT", "Spent Rs.{A} From {B} Card x{L} At {N} On {D}:{H} Not You? Call 18002586161/SMS BLOCK CC {L} to 7308080808"),
     ("SPEND", "DEBIT", "CARD", "CREDIT", "Spent Rs.{A} On {B} Card {L} At {N} On {D}:{H}.Not You? To Block+Reissue Call 18002586161/SMS BLOCK CC {L} to 7308080808"),
     ("SPEND", "DEBIT", "BANK", None, "UPI Mandate: Sent Rs.{A} from {B} A/c {L} To {N} {D} Ref {R} Not You? Call 18002586161/SMS BLOCK UPI to 7308080808"),
+    # Reversals and refunds credited back. Generic wordings, none copied from a gold-test format.
+    ("REFUND", "CREDIT", "BANK", None, "{B}: UPI txn of Rs.{A} to {M} has been reversed to your A/c XX{L} on {D}. UPI Ref {R}"),
+    ("REFUND", "CREDIT", "BANK", None, "Amount of Rs.{A} for your failed transaction has been credited back to A/c XX{L} on {D}. Ref no {R} -{B}"),
+    ("REFUND", "CREDIT", "CARD", "DEBIT", "Reversal: Rs.{A} for your txn at {M} has been credited back to {B} Debit Card XX{L} on {D}."),
+    ("REFUND", "CREDIT", "CARD", "CREDIT", "{B} Credit Card XX{L}: Txn of INR {A} at {M} reversed on {D}. Amount credited to your card."),
+    ("REFUND", "CREDIT", "BANK", None, "Your a/c XX{L} is credited with INR {A} on {D} towards reversal of UPI transaction. UPI Ref no {R} - {B}"),
+    ("REFUND", "CREDIT", "CARD", "DEBIT", "TXN REVERSED: INR {A} credited to {B} Debit Card ending {L}. Merchant: {M}. Date: {D}"),
+    ("REFUND", "CREDIT", "BANK", None, "Rs {A} reversed to your {B} A/c XX{L} on {D} against failed IMPS Ref {R}."),
+    ("REFUND", "CREDIT", "CARD", "CREDIT", "Refund of Rs.{A} from {M} credited to your {B} Credit Card XX{L} on {D}."),
+    # Look-alikes: "reverse"/"reversal" with an amount but no money moved yet.
+    ("DROP", None, None, None, "Reverse pickup for your {M} return worth Rs.{A} is scheduled on {D}. Keep the item ready. AWB {R}"),
+    ("DROP", None, None, None, "Your reversal request for Rs.{A} on {B} Card XX{L} is under process and will be credited in 5-7 working days."),
+    ("DROP", None, None, None, "Dispute raised for Rs.{A} txn at {M} on {B} Card XX{L}. If found valid, the amount will be reversed within 10 days."),
     ("DROP", None, None, None, "Dear Customer, Your Rs.{BIG} loan can be credited to your bank account on {D}. Check eligibility now - http://go3.in/LN{L}/x{R}"),
     ("DROP", None, None, None, "Aapka {M} pack {L}XXX{L2} par samapt hone vala hai! Abhi Recharge karein Rs.{A} mein. Offer: http://i.ar/r{L}"),
     ("DROP", None, None, None, "Your prepaid pack on {L}XXX{L2} expires on {D}. Recharge with Rs.{S} plan for unlimited calls. Ignore if done."),
@@ -101,8 +114,10 @@ def make(rnd, t):
     if kind == "DROP":
         label = {"kind": "DROP"}
     else:
-        label = {"kind": kind, "amount": a_val, "direction": direction, "bank": code, "last4": v["L"],
-                 "accountType": acct, "cardType": card, "merchant": v["N"] if "{N}" in text else v["M"].lower() if "{M}" in text else None, "balance": None,
+        # Engine convention: only SPEND/INCOME carry a merchant.
+        merchant = None if kind not in ("SPEND", "INCOME") else v["N"] if "{N}" in text else v["M"].lower() if "{M}" in text else None
+        label = {"kind": kind, "amount": a_val, "direction": direction, "bank": code, "last4": v["L"] if "{L}" in text else None,
+                 "accountType": acct, "cardType": card, "merchant": merchant, "balance": None,
                  "ref": v["R"] if "{R}" in text else None}
     return body, label
 
@@ -132,7 +147,7 @@ def main():
         return
 
     rnd = random.Random(11)
-    weights = {"CARD_PAYMENT": 0.15, "TRANSFER": 0.15, "SPEND": 0.2, "DROP": 0.5}
+    weights = {"CARD_PAYMENT": 0.15, "TRANSFER": 0.15, "SPEND": 0.2, "REFUND": 0.08, "DROP": 0.5}
     by_kind = collections.defaultdict(list)
     for i, t in enumerate(TEMPLATES):
         by_kind[t[0]].append(i)

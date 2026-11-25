@@ -100,6 +100,8 @@ def main():
             row = verbatim({"body": r["body"], "label": lab}, spans)
             if (lab.get("bank") or "").upper() in hold:
                 evals["eval_bank"].append(row); continue
+            if skeleton(r["body"]) in test_tpl:  # same rule as real rows: keeps gold test blind
+                skipped["extra test template"] += 1; continue
             by_tpl["x:" + skeleton(r["body"])].append(row)
 
     train = []
@@ -121,6 +123,7 @@ def main():
     # self-checks: held-out formats and banks never reach train
     tb = {x["body"] for x in train}
     assert not tb & {e["body"] for e in sets.get("eval_test", [])}, "test-split row leaked into train"
+    assert not any(skeleton(x["body"]) in test_tpl for x in train), "gold-test template in train"
     assert not tb & {e["body"] for e in sets.get("eval_bank", [])}, "held-out bank leaked into train"
     assert not any((x["label"].get("bank") or "").upper() in hold for x in train), "held-out bank in train"
 
