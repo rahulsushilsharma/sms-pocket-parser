@@ -1,0 +1,50 @@
+{
+  "baseline_name": "MNN-Pocket-0.3B (LoRA r16, merged, int4 block-64)",
+  "base_model": "taobao-mnn/MNN-Pocket-0.3B",
+  "source": "bench/public_bench.result.json & model_card.md",
+  "params": {
+    "total_params": 300000000,
+    "active_params": 300000000,
+    "disk_mb": 170.0,
+    "quantization": "int4_block64"
+  },
+  "public_bench": {
+    "set": "bench/public_bench.jsonl",
+    "n": 300,
+    "exact": 0.9167,
+    "kind": 0.96,
+    "drop_fp": 0,
+    "drop_total": 100,
+    "device": "Google Pixel 8 (Tensor G3, arm64-v8a, 4 threads)",
+    "latency_ms": {
+      "mean": 635,
+      "p50": 647,
+      "p90": 940,
+      "p99": 1116,
+      "max": 1123
+    },
+    "load_ms": 532,
+    "peak_rss_mb": 490
+  },
+  "private_gold_test": {
+    "n": 162,
+    "exact": 0.914,
+    "kind": 0.98,
+    "drop_fp": 0,
+    "drop_total": 88
+  },
+  "targets": {
+    "engineering_frontier": {
+      "exact_min": 0.917,
+      "drop_fp_max": 0,
+      "active_params_max": 25000000,
+      "disk_mb_max": 20.0,
+      "cpu_p50_ms_max": 100
+    },
+    "academic_extreme_small": {
+      "exact_min": 0.90,
+      "total_params_max": 5000000,
+      "disk_mb_max": 5.0
+    }
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "description": "Structured 4-stage academic ablation matrix comparing small transformer architectures (autoregressive LM & 1-pass extractive encoder) against the 0.3B MNN baseline (91.7% public_bench, 91.4% blind real test, 647 ms Pixel 8, 170 MB).",
+  "selection_protocol": {
+    "train_split": "train_research.jsonl",
+    "dev_selection_splits": ["val_id.jsonl", "val_unseen_tpl.jsonl"],
+    "finalist_blind_splits": ["bench/public_bench.jsonl", "test_unseen_tpl.jsonl", "test_holdout_bank.jsonl"],
+    "max_new_tokens": 256,
+    "seeds_for_finalists": [0, 1, 2]
+  },
+  "iso_flop_pairs": [
+    {"a": "dense_2m", "b": "moe_5m", "approx_flops_m": 820},
+    {"a": "looped_2m", "b": "dense_5m", "approx_flops_m": 1900},
+    {"a": "looped_moe_5m", "b": "looped_extractor_5m", "approx_flops_m": 2740}
+  ],
+  "stages": [
+    {
+      "stage": 1,
+      "name": "Iso-Parameter Architecture Families (2M & 5M ±5%, unconfounded)",
+      "question": "At matched 2M and 5M parameters, how do Dense, Looped, Relaxed Recursive, Fine-Grained MoE, Looped-MoE, and 1-Pass Bidirectional Extractors compare on in-distribution and unseen-template OOD splits?",
+      "runs": [
+        {"name": "dense_2m", "preset": "dense_2m", "optim": "muon", "tokenizer": "byte", "epochs": 25},
+        {"name": "looped_2m", "preset": "looped_2m", "optim": "muon", "tokenizer": "byte", "epochs": 25, "flags": ["--deep-sup", "0.2", "--loop-jitter"]},
+        {"name": "extractor_2m", "preset": "extractor_2m", "optim": "muon", "tokenizer": "byte", "epochs": 25},
+        {"name": "looped_extractor_2m", "preset": "looped_extractor_2m", "optim": "muon", "tokenizer": "byte", "epochs": 25, "flags": ["--loop-jitter"]},
+        {"name": "dense_5m", "preset": "dense_5m", "optim": "muon", "tokenizer": "byte", "epochs": 25},
+        {"name": "looped_5m", "preset": "looped_5m", "optim": "muon", "tokenizer": "byte", "epochs": 25, "flags": ["--deep-sup", "0.2", "--loop-jitter"]},
+        {"name": "relaxed_recursive_5m", "preset": "relaxed_recursive_5m", "optim": "muon", "tokenizer": "byte", "epochs": 25, "flags": ["--deep-sup", "0.2"]},
+        {"name": "moe_5m", "preset": "moe_5m", "optim": "muon", "tokenizer": "byte", "epochs": 25},
+        {"name": "looped_moe_5m", "preset": "looped_moe_5m", "optim": "muon", "tokenizer": "byte", "epochs": 25, "flags": ["--deep-sup", "0.2", "--loop-jitter"]},
+        {"name": "extractor_5m", "preset": "extractor_5m", "optim": "muon", "tokenizer": "byte", "epochs": 25},
+        {"name": "looped_extractor_5m", "preset": "looped_extractor_5m", "optim": "muon", "tokenizer": "byte", "epochs": 25, "flags": ["--loop-jitter"]}
+      ]
+    },
+    {
+      "stage": 2,
+      "name": "Micro-Architecture, Target Format & Optimizer Ablations (on Stage 1 LM winner)",
+      "question": "Which 2024-2026 innovations yield statistically significant gains on unseen-template SMS extraction?",
+      "runs": [
+        {"name": "ablate_causal_only", "preset": "looped_moe_5m", "flags": ["--causal-only"]},
+        {"name": "ablate_relaxed_lora8", "preset": "looped_moe_5m", "flags": ["--relaxed-lora-rank", "8"]},
+        {"name": "ablate_diff_attn", "preset": "looped_moe_5m", "flags": ["--diff-attn"]},
+        {"name": "ablate_gated_v", "preset": "looped_moe_5m", "flags": ["--gated-v"]},
+        {"name": "ablate_mod_075", "preset": "looped_moe_5m", "flags": ["--mod-capacity", "0.75"]},
+        {"name": "ablate_mhc", "preset": "looped_moe_5m", "flags": ["--residual-type", "mhc"]},
+        {"name": "ablate_attnres", "preset": "looped_moe_5m", "flags": ["--residual-type", "attnres"]},
+        {"name": "ablate_mtp2", "preset": "looped_moe_5m", "flags": ["--mtp-heads", "2"]},
+        {"name": "ablate_compact_target", "preset": "looped_moe_5m", "flags": ["--compact-target"]},
+        {"name": "ablate_adamw", "preset": "looped_moe_5m", "optim": "adamw"},
+        {"name": "ablate_bpe1024", "preset": "looped_moe_5m", "tokenizer": "bpe", "bpe_vocab": 1024}
+      ]
+    },
+    {
+      "stage": 3,
+      "name": "Test-Time Compute, Depth Scaling & Coda-Aligned LoopCD",
+      "question": "Can a stochastic-depth + deep-supervised Looped / Looped-MoE model scale unseen-template accuracy by increasing test-time loops T and applying LoopCD without adding parameters?",
+      "eval_loops": [2, 4, 6, 8, 12],
+      "loop_cd_alphas": [0.0, 0.25, 0.5]
+    },
+    {
+      "stage": 4,
+      "name": "Scaling Tier (15M), 1.58-bit Quantization, Teacher KD & ONNX Deployment",
+      "question": "Can a 15M Looped-MoE or KD-trained 5M Extractor beat the 300M baseline on unseen templates and real SMS, and how fast is INT8 ONNX on-device?",
+      "runs": [
+        {"name": "dense_15m", "preset": "dense_15m", "optim": "muon", "epochs": 25},
+        {"name": "looped_moe_15m", "preset": "looped_moe_15m", "optim": "muon", "epochs": 25, "flags": ["--deep-sup", "0.2", "--loop-jitter"]},
+        {"name": "bitnet_looped_5m", "preset": "bitnet_looped_5m", "optim": "adamw", "lr": 0.001, "epochs": 30}
+      ]
+    }
+  ]
+}

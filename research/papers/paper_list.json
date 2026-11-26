@@ -1,0 +1,182 @@
+[
+  {
+    "key": "vaswani2017attention",
+    "category": "foundations",
+    "arxiv_id": "1706.03762",
+    "note": "Original Transformer architecture"
+  },
+  {
+    "key": "dehghani2018universal",
+    "category": "looped_recurrent_depth",
+    "arxiv_id": "1807.03819",
+    "note": "Universal Transformers: weight-tied recurrent depth + ACT halting"
+  },
+  {
+    "key": "bae2024relaxed",
+    "category": "looped_recurrent_depth",
+    "arxiv_id": "2410.20672",
+    "note": "Relaxed Recursive Transformers: layer-tying with depth-wise LoRA"
+  },
+  {
+    "key": "geiping2025recurrent",
+    "category": "looped_recurrent_depth",
+    "arxiv_id": "2502.05171",
+    "note": "Scaling up Test-Time Compute with Latent Reasoning (Huginn recurrent-depth LM)"
+  },
+  {
+    "key": "saunshi2025looped",
+    "category": "looped_recurrent_depth",
+    "arxiv_id": "2502.17416",
+    "note": "Reasoning with Latent Thoughts: On the Power of Looped Transformers"
+  },
+  {
+    "key": "wang2025hrm",
+    "category": "looped_recurrent_depth",
+    "arxiv_id": "2506.21734",
+    "note": "Hierarchical Reasoning Model (HRM): 27M dual-timescale recurrent transformer"
+  },
+  {
+    "key": "jolicoeur2025trm",
+    "category": "looped_recurrent_depth",
+    "arxiv_id": "2510.04871",
+    "note": "Less is More: Recursive Reasoning with Tiny Networks (TRM, 2-layer 7M)"
+  },
+  {
+    "key": "dai2024deepseekmoe",
+    "category": "moe_conditional_compute",
+    "arxiv_id": "2401.06066",
+    "note": "DeepSeekMoE: fine-grained expert segmentation + shared expert isolation"
+  },
+  {
+    "key": "wang2024auxfree",
+    "category": "moe_conditional_compute",
+    "arxiv_id": "2408.15664",
+    "note": "Auxiliary-Loss-Free Load Balancing Strategy for Mixture-of-Experts"
+  },
+  {
+    "key": "raposo2024mod",
+    "category": "moe_conditional_compute",
+    "arxiv_id": "2404.02258",
+    "note": "Mixture-of-Depths: dynamically allocating compute across tokens"
+  },
+  {
+    "key": "liu2024mobilellm",
+    "category": "small_edge_architectures",
+    "arxiv_id": "2402.14905",
+    "note": "MobileLLM: deep-and-thin sub-billion architectures, embedding sharing, GQA, block-wise sharing"
+  },
+  {
+    "key": "dong2024hymba",
+    "category": "small_edge_architectures",
+    "arxiv_id": "2411.13676",
+    "note": "Hymba: hybrid-head parallel Attention + SSM architecture for SLMs, meta-tokens, KV sharing"
+  },
+  {
+    "key": "warner2024modernbert",
+    "category": "small_edge_architectures",
+    "arxiv_id": "2412.13663",
+    "note": "ModernBERT: RoPE, GeGLU, alternating local/global attention, unpadding for fast encoders"
+  },
+  {
+    "key": "ma2024bitnet",
+    "category": "quantization_compression",
+    "arxiv_id": "2402.17764",
+    "note": "The Era of 1-bit LLMs: BitNet b1.58 ternary weights {-1, 0, +1}"
+  },
+  {
+    "key": "ainslie2023gqa",
+    "category": "attention_residual_improvements",
+    "arxiv_id": "2305.13245",
+    "note": "Grouped-Query Attention (GQA): KV-cache and memory-bandwidth reduction"
+  },
+  {
+    "key": "su2021roformer",
+    "category": "attention_residual_improvements",
+    "arxiv_id": "2104.09864",
+    "note": "RoFormer: Rotary Position Embedding (RoPE)"
+  },
+  {
+    "key": "shazeer2020glu",
+    "category": "attention_residual_improvements",
+    "arxiv_id": "2002.05202",
+    "note": "GLU Variants Improve Transformer (SwiGLU)"
+  },
+  {
+    "key": "ye2024differential",
+    "category": "attention_residual_improvements",
+    "arxiv_id": "2410.05258",
+    "note": "Differential Transformer: subtractive attention maps for noise cancellation"
+  },
+  {
+    "key": "zhu2024hyperconnections",
+    "category": "attention_residual_improvements",
+    "arxiv_id": "2409.19606",
+    "note": "Hyper-Connections: multi-stream residual topologies"
+  },
+  {
+    "key": "deepseek2024v2",
+    "category": "attention_residual_improvements",
+    "arxiv_id": "2405.04434",
+    "note": "DeepSeek-V2: Multi-Head Latent Attention (MLA) + DeepSeekMoE"
+  },
+  {
+    "key": "gloeckle2024mtp",
+    "category": "training_decoding_tokenization",
+    "arxiv_id": "2404.19737",
+    "note": "Better & Faster LLMs via Multi-Token Prediction (MTP)"
+  },
+  {
+    "key": "pagnoni2024blt",
+    "category": "training_decoding_tokenization",
+    "arxiv_id": "2412.09871",
+    "note": "Byte Latent Transformer (BLT): tokenizer-free dynamic entropy patching"
+  },
+  {
+    "key": "allal2025smollm2",
+    "category": "small_edge_architectures",
+    "arxiv_id": "2502.02737",
+    "note": "SmolLM2: compact Llama-style SLMs with data-centric training"
+  },
+  {
+    "key": "dao2024mamba2",
+    "category": "small_edge_architectures",
+    "arxiv_id": "2405.21060",
+    "note": "Transformers are SSMs: Mamba-2 State Space Duality"
+  },
+  {
+    "key": "zaratiana2023gliner",
+    "category": "structured_ie_distillation",
+    "arxiv_id": "2311.08526",
+    "note": "GLiNER: generalist lightweight bidirectional encoder for span extraction"
+  },
+  {
+    "key": "hinton2015distilling",
+    "category": "structured_ie_distillation",
+    "arxiv_id": "1503.02531",
+    "note": "Distilling the Knowledge in a Neural Network"
+  },
+  {
+    "key": "mhc2025",
+    "category": "attention_residual_improvements",
+    "title_query": "Manifold-Constrained Hyper-Connections",
+    "note": "mHC: Sinkhorn-Knopp doubly stochastic manifold-constrained hyper-connections"
+  },
+  {
+    "key": "attnres2026",
+    "category": "attention_residual_improvements",
+    "title_query": "Attention Residuals",
+    "note": "AttnRes: softmax attention over preceding layer hidden states"
+  },
+  {
+    "key": "melt2026",
+    "category": "looped_recurrent_depth",
+    "title_query": "Memory-Efficient Looped Transformer",
+    "note": "MELT: KV-cache sharing across recurrent loops"
+  },
+  {
+    "key": "loopcd2026",
+    "category": "looped_recurrent_depth",
+    "title_query": "Decoding Looped Transformers Better",
+    "note": "LoopCD: using intermediate loop states to guide decoding and cut loops"
+  }
+]

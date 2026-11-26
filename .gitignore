@@ -5,3 +5,5 @@ __pycache__/
 *.mtok
 *.tgz
 *.zip
+research/papers/pdfs/
+PLAN.md
