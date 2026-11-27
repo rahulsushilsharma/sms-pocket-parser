@@ -219,7 +219,8 @@ Cross-compiled a standalone ONNX Runtime Android 1.20.0 C-API harness (`research
   - `ext5m_byte (Muon)` vs `(AdamW)`: **`93.30% ± 0.46%`** vs **`91.82% ± 0.27%`** (`+1.48%`, zero overlapping seeds!)
   - `lm5m_bpe1024`: `90.48% ± 1.49%` val | `92.81% ± 0.23%` test (`-3.60%` vs iso-param 1-pass extractor)
 
-### 7.4 Remaining Local / Release Steps
+### 7.4 Archived v2 Artifacts & Remaining Release Steps
+- **Downloaded & SHA-256 verified v2 Colab archive (`out/colab_artifacts_v2/`, `47 MB`, 24 files, gitignored):** `pocket_v2_closures.tar.gz` verified bit-exact (`sha256=49506381223575344274c07d18e2e11e6af0d09f85e049edd215426cf7668b75`, unpacked manifest in `out/colab_artifacts_v2/SHA256SUMS.txt`), containing all 4 v2 bank-aug INT8 ONNX models (`v2_ext5m_bpe1024_bankaug.int8.onnx` `6.2 MB`, `v2_ext2m_bpe1024_bankaug.int8.onnx` `3.0 MB`, `full_v2_ext5m_bpe1024_bankaug.int8.onnx`, `full_v2_ext2m_bpe1024_bankaug.int8.onnx`), their `.tokenizer.json` / `.config.json`, FP32 PyTorch checkpoints (`v2_ext5m_bpe1024_bankaug`, `v2_ext2m_bpe1024_bankaug`), `onnx_v2_summary.json`, and `v2_closures.log`.
 1. **Local private blind gold check (`private_gold_test`, n=162):** Run `research/scripts/eval_private_gold.py --checkpoint <dir> --gold-path <local_gold.jsonl> --split test` locally (prints aggregate counts only, zero SMS leakage).
-2. **Pull v2 bank-aug ONNX archive from Colab** (`/content/pocket_v2_closures.tar.gz`, `43.15 MB`, verified SHA-256 `49506381...`) and re-run `bench_pixel8_ort.py` on `v2_ext5m_bpe1024_bankaug.int8.onnx` if desired.
-3. **Separate `main` commits & GitHub release:** Commit the 9 untouched tracked edits (`README.md`, `android/*`, `tools/*`) to `main`, add a git remote, push, and attach the `2.98 MB` & `6.11 MB` INT8 ONNX files + `SHA256SUMS.txt` to a GitHub Release.
+2. **Optional Pixel 8 re-benchmark on v2 bank-aug ONNX:** Run `research/scripts/bench_pixel8_ort.py` on `out/colab_artifacts_v2/onnx_int8_v2/v2_ext5m_bpe1024_bankaug.int8.onnx` (`99.82%` zero-shot unseen banks).
+3. **Separate `main` commits & GitHub release:** Commit the 9 untouched tracked edits (`README.md`, `android/*`, `tools/*`) to `main`, add a git remote, push, and attach the verified `2.98 MB` & `6.11 MB` INT8 ONNX files + `SHA256SUMS.txt` to a GitHub Release.
