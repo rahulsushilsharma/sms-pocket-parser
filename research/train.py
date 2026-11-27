@@ -7,10 +7,10 @@ with best-checkpoint selection, stochastic loop jitter, deep supervision, and op
 
 Examples:
     # Fast local CPU smoke run (auto-generates in-memory synthetic rows via tools/synth.py; never touches public_bench):
-    ~/.venvs/pocketdec/bin/python research/train.py --preset smoke_tiny --smoke --steps 15 --optim muon --out out/research/smoke
+    python3 research/train.py --preset smoke_tiny --smoke --steps 15 --optim muon --out out/research/smoke
 
     # 1-pass bidirectional extractor smoke run:
-    ~/.venvs/pocketdec/bin/python research/train.py --preset smoke_extractor --smoke --steps 15 --optim muon --out out/research/smoke_ext
+    python3 research/train.py --preset smoke_extractor --smoke --steps 15 --optim muon --out out/research/smoke_ext
 
     # Full GPU run with OOD template-disjoint validation & best-checkpoint selection:
     python3 research/train.py --preset looped_moe_5m --train out/splits/train_research.jsonl \\
@@ -37,6 +37,7 @@ import synth  # noqa: E402
 from research.arch.config import DEFAULT_BANKS, PocketConfig, make_preset  # noqa: E402
 from research.arch.models import (  # noqa: E402
     PocketExtractor,
+    augment_bank_row,
     build_model,
     decode_compact_target,
     encode_extractor_example,
@@ -247,6 +248,7 @@ def main():
     ap.add_argument("--wd", type=float, default=0.01)
     ap.add_argument("--dropout", type=float, default=None, help="Override dropout probability (e.g. 0.1)")
     ap.add_argument("--label-smoothing", type=float, default=0.05, help="Label smoothing for OOD calibration")
+    ap.add_argument("--bank-aug-prob", type=float, default=0.0, help="Per-epoch synthetic unseen-bank substitution prob (e.g. 0.35)")
     ap.add_argument("--val-exact-every", type=int, default=3, help="Evaluate LM exact-match on val every N epochs (extractors run every epoch)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--smoke", action="store_true", help="Quick local CPU smoke test mode (in-memory synth data)")
@@ -369,7 +371,24 @@ def main():
     for ep in range(args.epochs):
         model.train()
         ep_loss, nb = 0.0, 0
-        for batch in make_length_bucketed_batches(train_data, args.bs, is_extractor, shuffle=True):
+        if args.bank_aug_prob > 0.0:
+            aug_rnd = random.Random(args.seed * 10007 + ep * 97 + 13)
+            ep_data = []
+            for base_item, raw_row in zip(train_data, train_rows):
+                aug_row = augment_bank_row(raw_row, aug_rnd, prob=args.bank_aug_prob)
+                if aug_row is raw_row:
+                    ep_data.append(base_item)
+                elif is_extractor:
+                    ep_data.append(encode_extractor_example(aug_row["body"], aug_row["label"], tok, cfg))
+                else:
+                    p = tok.encode_prompt(aug_row["body"])
+                    t = tok.encode_target(format_target(aug_row["label"], compact=cfg.compact_target))
+                    ids_l = (p + t)[:cfg.max_seq_len]
+                    labs_l = ([-100] * len(p) + t)[:cfg.max_seq_len]
+                    ep_data.append((ids_l, labs_l, min(len(p), cfg.max_seq_len)))
+        else:
+            ep_data = train_data
+        for batch in make_length_bucketed_batches(ep_data, args.bs, is_extractor, shuffle=True):
             if args.scheduler == "cosine":
                 scale = cosine_warmup_scale(step, total_steps, args.warmup_frac, args.min_lr_ratio)
                 opt.set_lr_scale(scale)
@@ -447,6 +466,7 @@ def main():
         "lr": args.lr,
         "dropout": cfg.dropout,
         "label_smoothing": args.label_smoothing,
+        "bank_aug_prob": args.bank_aug_prob,
         "seed": args.seed,
         "epochs": args.epochs,
         "steps": step,

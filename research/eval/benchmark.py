@@ -6,7 +6,7 @@ norm/parse/snap/score logic from tools/ft_eval.py. Uses KV-cached decoding, toke
 profiling, proper CUDA synchronization, and separate CPU vs GPU latency reporting.
 
 Usage:
-    ~/.venvs/pocketdec/bin/python research/eval/benchmark.py \
+    python3 research/eval/benchmark.py \
         --checkpoint out/research/smoke \
         --set bench/public_bench.jsonl \
         [--limit 300] [--loops 4] [--loop-cd-alpha 0.25] [--max-new-tokens 256] [--name my_run]
@@ -82,7 +82,7 @@ def render_leaderboard():
     for r in sorted(rows, key=lambda x: (x.get("set", ""), -x["exact"], x["active_params"])):
         ci = f"[{r['exact_ci95'][0]*100:.1f}, {r['exact_ci95'][1]*100:.1f}]"
         head = r.get("task_head", "lm")
-        cpu_str = f"{r['cpu_ms_p50']:.1f}" if r.get("cpu_ms_p50") is not None else f"— *(GPU {r.get('gpu_ms_p50', 0):.1f})*"
+        cpu_str = f"{r['cpu_ms_p50']:.1f}" if r.get("cpu_ms_p50") is not None else f"— *(GPU {(r.get('gpu_ms_p50') or 0):.1f})*"
         lines.append(
             f"| {r['name']} | `{r['set'].replace('.jsonl', '')}` | `{r['arch']}/{head}` | "
             f"{r['total_params']/1e6:.2f}M | {r['active_params']/1e6:.2f}M | "

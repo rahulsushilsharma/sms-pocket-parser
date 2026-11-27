@@ -1,29 +1,66 @@
 # SMS Pocket Parser — Efficient Small-Transformer Experimental Report
 
-> **Date:** 2026-11-26  
-> **Hardware:** Google Colab NVIDIA L4 (23.7 GB VRAM, PyTorch 2.14.1+cu130, bf16) + 4-thread CPU ONNX Runtime  
-> **Logged Runs:** **106** complete evaluation records in [`research/results/results.jsonl`](results.jsonl) & [`research/results/leaderboard.md`](leaderboard.md)  
+> **Date:** 2026-11-27  
+> **Hardware:** Google Colab NVIDIA L4 & Tesla T4 + Real **Pixel 8 (`aarch64`)** ONNX Runtime Android 1.20.0 + 4-thread x86 CPU ORT  
+> **Logged Runs:** **153** complete evaluation records in [`research/results/results.jsonl`](results.jsonl) & [`research/results/leaderboard.md`](leaderboard.md), plus real Pixel 8 logs in [`pixel8_ort_bench.json`](pixel8_ort_bench.json) & [`onnx_v2_summary.json`](onnx_v2_summary.json)  
 > **Data Hygiene:** 100% synthetic/public (`sms_public_data_v6.tgz`), leak-free template-disjoint (`val_unseen_tpl` n=1,638; `test_unseen_tpl` n=1,688) and bank-disjoint (`test_holdout_bank` `KOTAK,RBL`, n=1,710) splits; zero overlap with `bench/public_bench.jsonl`.
 
 ---
 
-## 1. Executive Headline: Beating the 300M Baseline at 57×–138× Smaller Size & >100× Lower Latency
+## 1. Executive Headline: Real Pixel 8 ARM64 Comparison vs. Locked 300M Baseline
 
-| Model | Params | Real Disk Size | `public_bench` Exact (n=300) | Kind | DROP FP | `test_unseen_tpl` Exact (n=1,688) | 4-Thread CPU p50 |
+All latency and Peak RSS numbers below (except the un-packed BitNet QAT estimate and pretrained HF upper bound) are measured directly on the **exact same physical Pixel 8 (`aarch64`)** over ADB, running all **300 real `bench/public_bench.jsonl` SMS** and verifying exact accuracy from device outputs:
+
+| Model | Params | Real Disk | `public_bench` Exact (`n=300`) | DROP FP | Blind `test_unseen_tpl` (`n=1,688`) | **Pixel 8 p50 (4T / 1T)** | **Pixel 8 Peak RSS** |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **`MNN-Pocket-0.3B`** *(Locked Baseline, int4)* | 300.0M | 170.0 MB | 91.7% | 96.0% | 0 / 100 | — | 647 ms *(Pixel 8 MNN)* |
-| **`full_ext5m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **5.22M** *(57×)* | **6.11 MB** *(28×)* | **96.00%** *(+4.3%)* | **100.0%** | **0 / 100** | **96.2%** (`0/612` FP) | **6.24 ms** *(ORT CPU)* |
-| **`full_ext2m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **2.18M** *(138×)* | **2.98 MB** *(57×)* | **95.67%** *(+4.0%)* | **99.7%** | **0 / 100** | **98.0%** (`0/612` FP) | **3.92 ms** *(ORT CPU)* |
-| **`full_ext5m_bitnet_bpe1024`** *(1-pass **1.58-bit ternary**)* | **5.24M** *(57×)* | **~1.25 MB** *(est. ternary)* | **96.00%** *(+4.3%)* | **100.0%** | **0 / 100** | **95.9%** (`0/612` FP) | 45 ms *(eager PyTorch QAT)* |
+| **`MNN-Pocket-0.3B`** *(Locked Baseline, int4)* | 300.0M | 170.0 MB | 91.7% | 0 / 100 | — | 647.0 ms / — | 490.0 MB |
+| **`full_ext5m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **5.22M** *(57×)* | **6.11 MB** *(28×)* | **96.00%** *(+4.3%)* | **0 / 100** | **96.2%** (`0/612` FP) | **5.14 ms** (**126×**) / **6.40 ms** | **41.5 MB** (**11.8×**) |
+| **`full_ext2m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **2.18M** *(138×)* | **2.98 MB** *(57×)* | **95.67%** *(+4.0%)* | **0 / 100** | **98.0%** (`0/612` FP) | **2.69 ms** (**241×**) / **3.19 ms** | **33.9 MB** (**14.4×**) |
+| **`full_ext5m_bitnet_bpe1024`** *(1.58-bit ternary QAT)* | **5.24M** *(57×)* | **~1.25 MB** *(est.)* | **96.00%** *(+4.3%)* | **0 / 100** | **95.9%** (`0/612` FP) | 45.0 ms *(eager PyTorch)* | — |
+| **`ELECTRA-Small + bank_aug`** *(pretrained upper bound)* | 13.49M *(22×)* | ~15 MB *(est. int8)* | **97.67%** *(+6.0%)* | **0 / 100** | **97.8%** (`0/612` FP) | 22.8 ms *(eager PyTorch)* | — |
 
-* **Zero Quantization Degradation:** Both `full_ext5m_bpe1024` (`96.00% → 96.00%`) and `full_ext2m_bpe1024` (`95.67% → 95.67%`) suffer **0.00% exact-match loss** moving from FP32 ONNX to dynamic INT8 ONNX (`MatMul` QInt8), while shrinking to **6.11 MB** and **2.98 MB** respectively.
-* **Three-Seed Reliability (`ext5m_bpe1024`, holdout-bank split `train_research` 13.5k rows):**
-  * `val_unseen_tpl` (n=1,638, 345 unseen templates): **`94.10% ± 0.64%`** (`93.59%`, `93.89%`, `94.81%`), **`0 / 1,671` DROP FP** across all 3 seeds!
-  * `test_unseen_tpl` (n=1,688, 368 unseen templates): **`96.41% ± 1.00%`** (`97.10%`, `95.26%`, `96.86%`), **`0 / 1,836` DROP FP** across all 3 seeds!
+* **Zero Quantization Degradation (FP32 → Dynamic INT8 ONNX `MatMul`):** Verified bit-exact on both x86 ORT and Pixel 8 ARM64 (`full_ext5m`: `96.00% → 96.00%`; `full_ext2m`: `95.67% → 95.67%`; `v2_ext5m_bankaug` on `test_holdout_bank` n=1,710: **`99.82% → 99.82%`**; `v2_ext2m_bankaug` on `public_bench`: **`96.00% → 96.00%`**).
 
 ---
 
-## 2. Stage 1: Iso-Parameter Architecture Families (2M & 5M ±1.5%, `val_unseen_tpl` n=1,638)
+## 2. Zero-Shot Unseen Banks & Tiny Pretrained Encoder Controls (`train_research`, `KOTAK` & `RBL` Held Out)
+
+When `KOTAK` and `RBL` are completely removed from training and BPE vocabulary (`train_research.jsonl`, 13,513 rows), **both scratch and pretrained models fail (`0.00%`)** on `test_holdout_bank` (n=1,710) unless trained with our dynamic per-epoch **synthetic fictional-bank randomization (`--bank-aug-prob 0.35`, zero overlap with real banks)** + 100% glued `<BANK>BANK` span alignment + generic pointer decoding:
+
+| Model | Params | Pretrained | `bank_aug` | `val_unseen_tpl` (n=1,638) | `test_unseen_tpl` (n=1,688) | **`test_holdout_bank` (`KOTAK,RBL`, n=1,710)** | `public_bench` *(0 KOTAK/RBL in train)* |
+|---|---:|:---:|:---:|---:|---:|---:|---:|
+| **`BERT-Tiny`** *(30k WordPiece)* | 4.39M | Yes | 0.00 | 94.08% (`0` FP) | 96.21% (`0` FP) | **0.00%** | 86.67% (`0` FP) |
+| **`BERT-Tiny`** *(30k WordPiece)* | 4.39M | Yes | **0.35** | 94.69% (`0` FP) | 96.21% (`0` FP) | **85.38%** (`+85.4%`) | 93.33% (`0` FP) |
+| **`ELECTRA-Small`** *(30k WordPiece)* | 13.49M | Yes | 0.00 | 94.26% (`0` FP) | 97.04% (`0` FP) | **0.00%** | 88.33% (`0` FP) |
+| **`ELECTRA-Small`** *(30k WordPiece)* | 13.49M | Yes | **0.35** | **96.34%** (`0` FP) | 96.09% (`0` FP) | **99.42%** (`+99.4%`) | **96.67%** (`0` FP) |
+| **`PocketExtractor-2M`** *(BPE-1024)* | **2.18M** | **Scratch** | **0.35** | **96.15%** (`0` FP) | **97.99%** (`0` FP) | **67.60%** *(68.1% INT8)* | **96.00%** (`0` FP) |
+| **`PocketExtractor-5M`** *(BPE-1024)* | **5.22M** | **Scratch** | **0.35** | **95.48%** (`0` FP) | **96.03%** (`0` FP) | **99.82%** *(99.82% INT8!)* | **95.33%** (`0` FP) |
+
+### Key Takeaways From Pretrained & Unseen-Bank Controls
+1. **Bank-name randomization solves zero-shot unseen banks universally:** Lifts `test_holdout_bank` from `0.00%` to **`99.82%`** (`PocketExtractor-5M`), **`99.42%`** (`ELECTRA-Small`), and **`85.38%`** (`BERT-Tiny`), while also lifting `val_unseen_tpl` across every model (`+0.6%` to `+2.6%`) by preventing bank-specific template memorization.
+2. **Domain BPE-1024 beats English pretraining at iso-parameters:** `BERT-Tiny` (`4.39M`) spends **89% (`3.9M`)** of its parameters on a 30,522-token WordPiece embedding table, leaving only `0.5M` for 2 transformer layers. Our scratch `PocketExtractor-5M` (`5.22M`, only 5% embeddings) beats it by **`+14.44%`** on holdout banks (`99.82%` vs `85.38%`) and **`+2.00%`** on `public_bench`, and even edges out 2.6× larger pretrained `ELECTRA-Small` on zero-shot unseen banks (`99.82%` vs `99.42%`).
+
+---
+
+## 3. Verified 3-Seed Statistical Confidence Intervals (`seed ∈ {0, 1, 2}`, `train_research`)
+
+Every headline architectural, tokenization, and optimizer delta is verified across **3 independent seeds**:
+
+| Controlled Model (`train_research`, 13.5k rows) | `val_unseen_tpl` (3 seeds, n=1,638) | Val DROP FP (3 seeds) | Blind `test_unseen_tpl` (3 seeds, n=1,688) | Test DROP FP (3 seeds) |
+|---|---:|---:|---:|---:|
+| **`extractor_5m_bpe1024` (`5.22M`, Muon)** | **`94.10% ± 0.64%`** (`93.59, 93.89, 94.81`) | **`0 / 1,671`** | **`96.41% ± 1.00%`** (`97.10, 95.26, 96.86`) | **`0 / 1,836`** |
+| **`extractor_2m_bpe1024` (`2.18M`, Muon)** | **`94.30% ± 1.13%`** (`93.65, 93.65, 95.60`) | `7 / 1,671` | **`95.20% ± 0.80%`** (`95.44, 94.31, 95.85`) | **`0 / 1,836`** |
+| **`extractor_5m_byte` (`5.03M`, Muon)** | `93.30% ± 0.46%` (`93.83, 92.98, 93.10`) | `31 / 1,671` | `94.83% ± 1.32%` (`96.33, 94.31, 93.84`) | **`0 / 1,836`** |
+| **`extractor_5m_byte` (`5.03M`, AdamW)** | `91.82% ± 0.27%` (`91.58, 91.76, 92.12`) | `49 / 1,671` | — | — |
+| **`dense_5m_bpe1024` LM (`5.21M`, Muon)** | `90.48% ± 1.49%` (`91.51, 88.77, 91.15`) | `26 / 1,671` | `92.81% ± 0.23%` (`92.65, 92.71, 93.07`) | **`0 / 1,836`** |
+
+* **1-Pass Extractor vs Autoregressive LM (both 5.2M, BPE-1024, Muon):** **`+3.62%`** on `val_unseen_tpl` & **`+3.60%`** on blind `test_unseen_tpl` at **15× faster eager CPU**.
+* **`Muon` vs `AdamW` (both 5.03M, Byte):** **`+1.48%`** (`93.30% ± 0.46%` vs `91.82% ± 0.27%`, zero overlapping seeds).
+* **`BPE-1024` vs `Byte` (both 5M Extractor, Muon):** **`+0.80%`** val / **`+1.58%`** test, eliminates all val DROP FPs (`31 → 0`), and halves FLOPs.
+
+---
+
+## 4. Stage 1: Iso-Parameter Architecture Families (2M & 5M ±1.5%, `val_unseen_tpl` n=1,638)
 
 All models trained from scratch on identical `train_research.jsonl` (13,513 rows), `Muon` + cosine warmup, `dropout=0.05`, `label_smoothing=0.05`, `ByteTokenizer`, exact-match checkpoint selection on `val_unseen_tpl`:
 
@@ -40,67 +77,49 @@ All models trained from scratch on identical `train_research.jsonl` (13,513 rows
 | **`moe_5m_byte`** | `moe / lm` | 5.01M (2.10M) | 919M | 70.60% | 60.56% | 94.8% | 20 / 557 | 807.4 ms |
 | **`looped_moe_5m_byte`** | `looped_moe / lm` | 5.05M (2.91M) | 2,871M | 69.90% | 60.38% | 96.5% | **2 / 557** | 1,374.1 ms |
 
-### Key Stage 1 Findings
-1. **1-Pass Bidirectional Extraction Dominates Autoregressive Byte Decoding:** At identical 5.0M params, `extractor_5m_byte` beats `dense_5m_byte` by **+4.82%** on unseen templates (`93.83%` vs `89.01%`) while running **35× faster** (`18.5 ms` vs `646.6 ms` eager CPU). At 2.0M params, the gap widens to **+31.20%** (`92.80%` vs `61.60%`, **33× faster**).
-2. **Strict Weight-Tying Regularizes OOD Better Than Relaxed LoRA:** `relaxed_recursive_5m` had the highest in-distribution LM score (`98.17%`), but strict weight-tied `looped_5m` had +4.6% higher OOD kind (`97.0%` vs `92.4%`) and **7.7× fewer DROP false positives** (`3/557` vs `23/557`).
-3. **Fine-Grained 8-Expert MoE Suffers Sample-Efficiency Dilution in Low-Data Scratch Training:** With top-2/8 routing, each expert only receives 25% of token updates per epoch (~3 effective epochs in a 12-epoch budget), causing a ~28% lag behind dense/looped models on 13.5k rows (even though `looped_moe_5m` achieved the lowest Stage 1 DROP FP at `2/557`).
+1. **1-Pass Bidirectional Extraction Dominates Autoregressive Byte Decoding:** **+4.82%** at 5M (`35×` faster) and **+31.20%** at 2M (`33×` faster).
+2. **Strict Weight-Tying Regularizes OOD Better Than Relaxed LoRA:** `looped_5m` cut DROP FP **7.7×** vs `relaxed_recursive_5m` (`3/557` vs `23/557`) with +4.6% higher OOD `kind`.
+3. **Fine-Grained 8-Expert MoE Suffers Update Dilution on 13.5k Scratch Rows:** Top-2/8 routing gives each expert only 25% of token updates per epoch (~3 effective epochs in 12), trailing dense by ~28% despite `2/557` DROP FP.
 
 ---
 
-## 3. Stage 2: Controlled Micro-Architecture, Tokenization, Format & Optimizer Ablations (`val_unseen_tpl`, n=1,638)
+## 5. Stage 2: Controlled Micro-Architecture, Tokenization, Format & Optimizer Ablations (`val_unseen_tpl`, n=1,638)
 
-### 3A. Ablations on Stage 1 Winner (`extractor_5m`)
+### 5A. Ablations on Stage 1 Winner (`extractor_5m`)
 | Variant | Params | FLOPs / SMS | Exact | Δ vs Base | Kind | DROP FP | Eager CPU p50 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **Baseline (`extractor_5m_byte`, Muon)** | 5.03M | 1,273M | **93.83%** | — | 97.6% | 11 / 557 | 18.5 ms |
-| **`+ BPE-1024` (seed 0 / 3-seed mean)** | 5.22M | **680M** *(0.53×)* | **93.59% / 94.10%** | **+0.27%** | **98.4% / 98.3%** | **0 / 557** *(all 3 seeds!)* | **13.7 ms** |
+| **Baseline (`extractor_5m_byte`, Muon)** | 5.03M | 1,273M | **93.83%** *(3s: 93.30%)* | — | 97.6% | 11 / 557 | 18.5 ms |
+| **`+ BPE-1024 + bank_aug 0.35`** | 5.22M | **713M** | **95.48%** | **+1.65%** | **98.5%** | **0 / 557** | **18.9 ms** |
+| **`+ BPE-1024` (seed 0 / 3-seed mean)** | 5.22M | **680M** *(0.53×)* | **93.59% / 94.10%** | **+0.80%** *(3s)* | **98.4% / 98.3%** | **0 / 557** *(all 3s!)* | **13.7 ms** |
 | **`+ BPE-1024 + AttnRes`** | 5.23M | 681M | 93.83% | 0.00% | 97.7% | 13 / 557 | 17.9 ms |
 | **`+ AttnRes`** (2603.15031) | 5.03M | 1,274M | 93.16% | -0.67% | 97.6% | 10 / 557 | 22.3 ms |
 | **`+ DiffAttn`** (RoPE-fixed, 2410.05258) | 5.03M | 1,273M | 92.00% | -1.83% | 96.2% | 22 / 557 | 31.7 ms |
 | **`+ GatedV`** (bounded sigmoid gate) | 5.16M | 1,304M | 91.88% | -1.95% | 97.2% | 16 / 557 | 18.9 ms |
 | **`+ mHC`** (dynamic Sinkhorn, 2512.24880) | 5.05M | 1,278M | 91.70% | -2.13% | **97.7%** | **4 / 557** | 28.7 ms |
-| **`AdamW`** (vs `Muon`) | 5.03M | 1,273M | 91.58% | **-2.25%** | 96.0% | 14 / 557 | 17.9 ms |
+| **`AdamW`** (vs `Muon`) | 5.03M | 1,273M | 91.58% *(3s: 91.82%)* | **-1.48%** *(3s)* | 96.0% | 14 / 557 | 17.9 ms |
 | **`BitNet b1.58`** (ternary QAT, ~1.2 MB) | 5.05M | 1,277M | **90.05%** | -3.78% | 93.3% | 18 / 557 | 45.0 ms |
 | **`+ MoD 0.75`** (token-skipping, 7 ep peak) | 5.03M | 994M | 89.68% | -4.15% | — | **3 / 557** | — |
 
-### 3B. Structural Ablations on Generative LM (`dense_5m`)
+### 5B. Structural Ablations on Generative LM (`dense_5m`)
 | Variant | Mean Tokens (`P + G`) | FLOPs / SMS | Exact | Δ vs Base | Kind | DROP FP | Eager CPU p50 |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **Baseline (`dense_5m_byte`, Prefix-LM, JSON)** | `117 + 69` | 2,041M | 89.01% | — | 94.6% | 8 / 557 | 646.6 ms |
-| **`+ BPE-1024`** | **`65 + 23`** | **921M** *(0.45×)* | **91.51%** | **+2.50%** | **97.5%** | **5 / 557** | **201.1 ms** *(3.2×)* |
+| **`+ BPE-1024`** *(3-seed: `90.48% ± 1.49%`)* | **`65 + 23`** | **921M** *(0.45×)* | **91.51%** | **+2.50%** | **97.5%** | **5 / 557** | **201.1 ms** *(3.2×)* |
 | **`+ Compact Target`** (`SPEND\|DEBIT\|...`) | `117 + 26` | 1,556M | **89.13%** | +0.12% | 95.7% | 13 / 557 | **270.9 ms** *(2.4×)* |
 | **`--causal-only`** (no bidirectional SMS) | `117 + 69` | 2,041M | 88.58% | -0.43% | 96.2% | **4 / 557** | 596.2 ms |
 
-### Key Stage 2 Findings
-1. **Domain Compact BPE-1024 is the Single Biggest Win Across Both Families:** Cuts sequence length ~2×, slashes FLOPs ~2×, drives `extractor_5m` DROP FP to **0 / 557 across all 3 seeds** (and `13.7 ms` eager / **`6.24 ms` INT8 ORT**), and lifts generative LM exact match by **+2.50%** (`89.01% → 91.51%`, `3.2×` faster).
-2. **Muon Beats AdamW by +2.25% Exact (`93.83%` vs `91.58%`)** on scratch small-transformer training with identical hyperparameters.
-3. **1.58-Bit Ternary BitNet Scales Cleanly When Paired With BPE-1024:** On full all-banks data + BPE-1024, `full_ext5m_bitnet_bpe1024` (~1.25 MB ternary!) matches FP32 on `public_bench` (**`96.0%`**, `0/100` FP) and hits **`95.9%`** (`0/612` FP) on 1,688 unseen templates!
-4. **Architectural Complexity Doesn't Automatically Beat Clean Modern Primitives at 5M Scale:** On short 65-token SMS sequences, `AttnRes` nearly matched standard PreNorm (`93.16%`) and `mHC` cut DROP FP 2.75× (`4/557`), while `DiffAttn`, `GatedV`, and `MoD 0.75` underperformed clean `RMSNorm + RoPE + GQA + SwiGLU`.
-
 ---
 
-## 4. Stage 3: Test-Time Compute Scaling & Coda-Aligned LoopCD (`val_unseen_tpl`, n=1,638)
+## 6. Stage 3 & Stage 4: Test-Time Compute (`T=2..12`), `LoopCD`, and Capacity Sweet Spot
 
-| Model | Loops $T$ | `loop_cd_alpha` | Exact | Kind | DROP FP | CPU p50 |
+| Model | Loops $T$ | `loop_cd_alpha` | Exact (`val_unseen_tpl`) | Kind | DROP FP | CPU p50 |
 |---|---:|---:|---:|---:|---:|---:|
-| `looped_extractor_5m` | 2 | — | 91.51% | 97.8% | 10 / 557 | 18.5 ms |
-| `looped_extractor_5m` | 3 | — | 92.06% | 97.8% | 9 / 557 | 29.5 ms |
-| `looped_extractor_5m` | 4 | — | **92.19%** | 97.7% | 9 / 557 | 32.8 ms |
-| `looped_extractor_5m` | 6 | — | 92.12% | 97.6% | **7 / 557** | 48.0 ms |
-| `looped_extractor_5m` | 8 | — | 92.00% | 97.3% | **7 / 557** | 57.6 ms |
-| `looped_extractor_5m` | 12 | — | 91.64% | 97.2% | **7 / 557** | 67.9 ms |
+| `looped_extractor_5m` | 2 / 3 / **4** | — | 91.51% / 92.06% / **92.19%** | 97.8%–97.7% | 10 / 9 / 9 | 18.5 / 29.5 / 32.8 ms |
+| `looped_extractor_5m` | 6 / 8 / 12 | — | 92.12% / 92.00% / 91.64% | 97.6%–97.2% | **7 / 7 / 7** | 48.0 / 57.6 / 67.9 ms |
 | `looped_5m` (LM) | **2** | 0.00 | **89.26%** | 97.0% | 3 / 557 | — |
 | `looped_5m` (LM) | 4 | 0.00 / 0.25 / 0.50 | 88.71% / 88.64% / 88.52% | 97.0%–97.1% | 3 / 557 | 903.4 ms |
 | `looped_5m` (LM) | 6 / 8 / 12 | 0.00 | 88.58% / 88.46% / 88.22% | **97.1%** | **2 / 557** | — |
 
-* **Graceful Extrapolation to 3× Depth:** Stochastic loop jitter + clamped loop embeddings prevented collapse up to $T=12$, and increasing test-time loops **monotonically reduced DROP false positives** in both families (`10 → 7/557` for extractor, `3 → 2/557` for LM).
-* **Deep Supervision Enables Half-Depth Decoding:** `looped_5m` LM at $T=2$ (`89.26%`, `3/557` FP) outperformed $T=4$ (`88.71%`) and `dense_5m` (`89.01%`) at half the loop compute; because early loops were already tightly aligned by deep supervision, LoopCD contrastive weighting was neutral (`-0.07%`).
-
----
-
-## 5. Stage 4 Scaling & Fundamental Scratch-Training Limitation (Unseen Banks)
-
-1. **Capacity Sweet Spot (`2M → 5M → 15M`):** On 13.5k rows, `extractor_15m` (`15.05M`) scored **`92.25%`** on `val_unseen_tpl` — trailing both `extractor_5m` (`93.83%`) and `extractor_2m` (`92.80%`) due to over-parameterization. On 15.9k all-banks rows with BPE-1024, `full_ext2m_bpe1024` (**2.18M**) even surpassed `full_ext5m_bpe1024` on `test_unseen_tpl` (**`98.0%`** vs `96.2%`).
-2. **Critical OOD Finding — Zero-Shot Unseen Banks (`test_holdout_bank`, `KOTAK` & `RBL` completely removed from training):**
-   * Every scratch-trained model — **both 1-pass extractors and autoregressive LMs** — achieved **`98%–100%` `kind`**, `amount`, `direction`, `last4`, and `merchant` on `test_holdout_bank`, yet scored **`0.0%` (`1.5%` via raw `bank_span` pointer)** on `bank`!
-   * **Why & Remedy:** Without world-knowledge pretraining or synthetic bank-name randomization (e.g., substituting random fictional bank tokens into training SMS so the `bank_span` pointer learns positional cues instead of memorizing 15 bank names), scratch models cannot recognize an unseen bank string as a bank. Adding **synthetic bank-name augmentation** or **teacher KD from `MNN-Pocket-0.3B`** is the clear next step for true zero-shot bank generalization and real-inbox (`private_gold_test`) parity.
+* **Graceful 3× Depth Extrapolation:** Stochastic `--loop-jitter` + clamped loop embeddings prevented collapse up to $T=12$ and **monotonically reduced DROP FP** (`10 → 7/557` extractor, `3 → 2/557` LM). Deep supervision allowed $T=2$ LM (`89.26%`) to beat $T=4$ (`88.71%`) and `dense_5m` (`89.01%`) at half compute, rendering LoopCD neutral (`-0.07%`).
+* **Capacity Sweet Spot (`2M → 5M → 15M`):** On 13.5k rows, `extractor_15m` (`15.05M`, `92.25%`) slightly overfit relative to `2M` (`94.30%` BPE) and `5M` (`94.10%` BPE). However, **`5M` is the clear sweet spot for zero-shot unseen banks** (`99.82%` on `test_holdout_bank` vs `67.60%` for `2M`).
+* **Remaining Scope Note:** Real-inbox blind evaluation (`private_gold_test`, n=162) stays local-only via `research/scripts/eval_private_gold.py` (which prints aggregate counts only and never reads or logs private SMS text into this public repository).

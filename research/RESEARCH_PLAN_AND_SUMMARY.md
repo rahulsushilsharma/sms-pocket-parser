@@ -91,7 +91,7 @@ Fetched live from the official arXiv API via `research/scripts/fetch_papers.py` 
 | **`full_ext2m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **2.18M** | **2.98 MB** | **95.67%** | **99.7%** | **0 / 100** | **98.0%** (`0/612` FP) | **3.92 ms** *(ORT CPU)* |
 | **`full_ext5m_bitnet_bpe1024`** *(1-pass **1.58-bit ternary**)* | **5.24M** | **~1.25 MB** *(est.)* | **96.00%** | **100.0%** | **0 / 100** | **95.9%** (`0/612` FP) | 45 ms *(PyTorch QAT)* |
 
-### Unit & Regression Tests (`~/.venvs/pocketdec/bin/python`, PyTorch 2.8.0+cpu)
+### Unit & Regression Tests (`python3`, PyTorch 2.8.0+cpu)
 All **12 / 12** tests passed:
 - `test_iso_param_budgets` — PASS
 - `test_all_presets_forward_backward_and_stats` — PASS

@@ -5,7 +5,7 @@ Provides a concrete on-device deployment path (ONNX -> ONNX Runtime Mobile / Lit
 for custom architectures not supported by MNN's HuggingFace-only `llmexport.py`.
 
 Usage:
-    ~/.venvs/pocketdec/bin/python research/scripts/export_onnx.py \
+    python3 research/scripts/export_onnx.py \
         --checkpoint out/research/smoke_ext \
         --out out/research/smoke_ext/model.onnx \
         [--quantize-int8] [--bench-ort 50]

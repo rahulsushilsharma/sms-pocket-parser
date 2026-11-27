@@ -192,11 +192,34 @@ Every outer and inner archive matched its Colab SHA-256 bit-for-bit; full unpack
 
 ---
 
-## 7. Open Limitations & Highest-Leverage Next Steps
+## 7. Publication-Closure Sprint (v2: 2026-11-27, Runs 107–153 + Real Pixel 8 Hardware)
 
-1. **Android / Pixel 8 ONNX Runtime benchmark:** Deploy `out/colab_artifacts/onnx_int8/full_ext2m_bpe1024.int8.onnx` (`2.98 MB`) and `full_ext5m_bpe1024.int8.onnx` (`6.11 MB`) via ONNX Runtime Mobile on Pixel 8 alongside the existing `170 MB` MNN pipeline (`647 ms`) to confirm real device latency (expected **< 10 ms** p50, **< 50 MB** RSS).
-2. **Unlock zero-shot unseen banks & real-inbox (`private_gold_test`) parity:**
-   - Add **synthetic bank-name randomization** during training (substituting random fictional/unseen bank tokens into a fraction of rows and routing them to `bank_head="OTHER"` + `bank_span` pointer) so the pointer head learns bank syntax instead of memorizing 15 bank names.
-   - Optionally add **teacher Knowledge Distillation (`--kd-data`)** from `MNN-Pocket-0.3B` on diverse unlabeled synthetic/public SMS phrasing to bridge scratch models toward real-world SMS phrasing while retaining the `3–6 MB` / `< 7 ms` footprint.
-3. **Optional BitNet packed ternary runtime:** `full_ext5m_bitnet_bpe1024` already hits `96.0%` on `public_bench` (`0/100` FP) and `95.9%` on `test_unseen_tpl` with strictly ternary `{-1, 0, +1}` linear weights — packing its weights into a custom 2-bit/1.58-bit kernel (`~1.25 MB` on disk) is a clean follow-up for ultra-tiny mobile deployment.
-4. **Separate `main` commits:** Commit the 9 untouched modified tracked files (`tools/*`, `android/*`, `README.md`) onto `main` independently of `research/efficient-transformers`.
+After completing the initial 106-run L4 sweep, we closed all four publication & deployment items one by one:
+
+### 7.1 Real Pixel 8 (`aarch64`) ARM64 Hardware Verification — CLOSED
+Cross-compiled a standalone ONNX Runtime Android 1.20.0 C-API harness (`research/scripts/pixel_ort_bench.cpp`, `research/scripts/bench_pixel8_ort.py`, `-static-libstdc++`) with Android NDK r30 and ran all **300 real `bench/public_bench.jsonl` SMS** directly on the **exact same physical Pixel 8** used for the `647 ms / 490 MB` baseline (`research/results/pixel8_ort_bench.json`):
+- **`full_ext2m_bpe1024.int8.onnx` (`2.98 MB`):** **`2.69 ms` p50** (4T) / **`3.19 ms` p50** (1T), **`33.9 MB` Peak RSS (`VmHWM`)**, **`95.67%` exact**, **`0/100` DROP FP** → **`241×` faster** & **`14.4×` lower RAM** than `MNN-Pocket-0.3B`!
+- **`full_ext5m_bpe1024.int8.onnx` (`6.11 MB`):** **`5.14 ms` p50** (4T) / **`6.40 ms` p50** (1T), **`41.5 MB` Peak RSS (`VmHWM`)**, **`96.00%` exact**, **`0/100` DROP FP** → **`126×` faster** & **`11.8×` lower RAM** than `MNN-Pocket-0.3B`!
+
+### 7.2 Zero-Shot Unseen Banks (`0.00% → 99.82%`) — CLOSED
+- **Bug found & fixed in bank span extraction:** `_find_byte_span_bank()` missed glued `<BANK>BANK` strings (`KOTAKBANK`, `ICICIBANK`, `IDFCBANK`, `SBIBANK`, `INDUSINDBANK`). Allowing optional glued `bank` lookahead lifted span coverage to **`100.00%`** (`7,397/7,397` train, `1,710/1,710` holdout, `191/191` public_bench).
+- **Dynamic per-epoch synthetic bank randomization (`--bank-aug-prob 0.35`):** Replaced all occurrences of labeled bank mentions (outside merchant VPAs) with strictly fictional synthetic bank names (50% fictional words + 50% random 3–4 letter codes, zero overlap with any real Indian/global bank), routing `bank_head → "OTHER"` and raising `bank_span` loss weight `0.4 → 1.0`, plus generic `clean_extracted_bank()` normalization (`test_bank_span_glued_and_synthetic_bank_augmentation` added; **13/13** tests pass).
+- **Breakthrough results on `test_holdout_bank` (`KOTAK,RBL`, 1,710 SMS, completely removed from train & BPE vocab):**
+  - `PocketExtractor-5M` (`5.22M` scratch): **`0.00% → 99.82%`** (**`99.82%`** preserved identically in **6.11 MB INT8 ONNX**!), `val_unseen_tpl` jumped `93.59% → 95.48%` (`0/557` FP), `public_bench` **`95.33%`** (`0/100` FP).
+  - `PocketExtractor-2M` (`2.18M` scratch): **`0.00% → 67.60%`** (`68.07%` INT8), while hitting **`96.15%`** `val_unseen_tpl`, **`97.99%`** `test_unseen_tpl`, and **`96.00%`** `public_bench` (`0/100` FP).
+
+### 7.3 Tiny Pretrained Encoder Baselines & 3-Seed Statistical CIs — CLOSED
+- Built `research/train_hf_baseline.py` (identical 1-pass heads + `--bank-aug-prob` + `ft_eval.py` scoring). Resolved two `transformers 5.x` / T4 issues live: legacy `prajjwal1/bert-tiny` lacked `model_type` & fast tokenizer → switched to official `google/bert_uncased_L-2_H-128_A-2` (`4.39M`) + `BertModel`/fast-tokenizer fallback + `GradScaler` FP16; fixed `None`-formatting bug in `benchmark.py:render_leaderboard()`; dropped byte-tokenizer CI runs to `bs=32` for T4 14.6 GB VRAM.
+- **Pretrained control findings (`train_research`, `KOTAK,RBL` held out):**
+  - Without `bank_aug`, **even pretrained `BERT-Tiny` (`4.39M`) and `ELECTRA-Small` (`13.49M`) scored `0.00%`** on `test_holdout_bank`!
+  - With `bank_aug 0.35`, `BERT-Tiny` jumped to `85.38%` (trailed our `5.22M` scratch model's `99.82%` by **-14.44%** because 89% of `BERT-Tiny`'s params sit in its 30k WordPiece embeddings), and `ELECTRA-Small` jumped to `99.42%` (`97.67%` all-banks `public_bench` upper bound).
+- **Verified 3-seed CIs (`seed ∈ {0, 1, 2}`, 153 total logged runs in `results.jsonl`):**
+  - `ext5m_bpe1024`: `94.10% ± 0.64%` val (`0/1,671` FP) | `96.41% ± 1.00%` test (`0/1,836` FP)
+  - `ext2m_bpe1024`: `94.30% ± 1.13%` val | `95.20% ± 0.80%` test (`0/1,836` FP)
+  - `ext5m_byte (Muon)` vs `(AdamW)`: **`93.30% ± 0.46%`** vs **`91.82% ± 0.27%`** (`+1.48%`, zero overlapping seeds!)
+  - `lm5m_bpe1024`: `90.48% ± 1.49%` val | `92.81% ± 0.23%` test (`-3.60%` vs iso-param 1-pass extractor)
+
+### 7.4 Remaining Local / Release Steps
+1. **Local private blind gold check (`private_gold_test`, n=162):** Run `research/scripts/eval_private_gold.py --checkpoint <dir> --gold-path <local_gold.jsonl> --split test` locally (prints aggregate counts only, zero SMS leakage).
+2. **Pull v2 bank-aug ONNX archive from Colab** (`/content/pocket_v2_closures.tar.gz`, `43.15 MB`, verified SHA-256 `49506381...`) and re-run `bench_pixel8_ort.py` on `v2_ext5m_bpe1024_bankaug.int8.onnx` if desired.
+3. **Separate `main` commits & GitHub release:** Commit the 9 untouched tracked edits (`README.md`, `android/*`, `tools/*`) to `main`, add a git remote, push, and attach the `2.98 MB` & `6.11 MB` INT8 ONNX files + `SHA256SUMS.txt` to a GitHub Release.

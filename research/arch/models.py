@@ -31,24 +31,183 @@ TRAINED_FIELDS = ["kind", "amount", "direction", "bank", "last4", "merchant"]
 BANK_ALIASES = {
     "HDFC": ["hdfc"],
     "ICICI": ["icici"],
-    "SBI": ["sbi", "state bank"],
+    "SBI": ["state bank of india", "state bank", "sbi"],
     "AXIS": ["axis"],
-    "KOTAK": ["kotak"],
-    "IDFC": ["idfc"],
+    "KOTAK": ["kotak mahindra", "kotak"],
+    "IDFC": ["idfc first", "idfc"],
     "YES": ["yes bank", "yesbank"],
-    "PNB": ["pnb", "punjab national"],
-    "BOB": ["bob", "bank of baroda"],
+    "PNB": ["punjab national bank", "punjab national", "pnb"],
+    "BOB": ["bank of baroda", "bob"],
     "INDUSIND": ["indusind"],
-    "CITI": ["citi", "citibank"],
+    "CITI": ["citibank", "citi"],
     "RBL": ["rbl"],
     "FEDERAL": ["federal"],
-    "BOI": ["boi", "bank of india"],
+    "BOI": ["bank of india", "boi"],
     "CANARA": ["canara"],
-    "UNION": ["union bank"],
+    "UNION": ["union bank of india", "union bank"],
     "IDBI": ["idbi"],
     "HSBC": ["hsbc"],
-    "SC": ["standard chartered"],
+    "SC": ["standard chartered bank", "standard chartered"],
 }
+
+# Multi-word English bank names -> canonical short code (strictly generic public abbreviations; never holdout-specific)
+_CANON_PHRASE_MAP = [
+    ("state bank", "SBI"),
+    ("punjab national", "PNB"),
+    ("bank of baroda", "BOB"),
+    ("bank of india", "BOI"),
+    ("standard chartered", "SC"),
+    ("citibank", "CITI"),
+]
+
+# Strictly fictional bank names (disjoint from all real Indian/global banks) for zero-shot unseen-bank augmentation
+_FICTIONAL_BANK_WORDS = [
+    "ZORVA", "KESTREL", "VELOX", "NORDIA", "AUREX", "TRIDEX", "SOLARA", "ORION",
+    "NEXA", "BALTIC", "FLINT", "GARNET", "HELIX", "IVORY", "QUARTZ", "ZENITH",
+    "MERIDIAN", "CREST", "VERVE", "PRISM", "COBALT", "ONYX", "CEDAR", "HARBOR",
+    "BEACON", "VALORA", "LUMINA", "STRATA", "KOVA", "MAREN", "TALIS", "VEXIS",
+    "CALIX", "ROVAN", "SABLE", "DORIAN", "ORBIS", "KALEN", "TEREN", "NAVOR",
+    "BRIXTON", "VALKOR", "SOREN", "ALDER", "BRAVA", "CORVA", "DELMAR", "ELARA",
+    "FERON", "GALEON", "HALDOR", "ILION", "JORVIK", "KARON", "LORAN", "MIREX",
+    "NOLAN", "OPALIS", "PELOR", "QUOR", "RIVEN", "SYLVA", "TORIN", "ULRIK",
+    "VARON", "WARDEN", "XYLAR", "YORIK", "ZELIX", "VANTAGE", "ARCADIA", "SOLSTICE",
+]
+_REAL_BANK_BLOCKLIST = {
+    "HDFC", "ICICI", "SBI", "AXIS", "KOTAK", "IDFC", "YES", "PNB", "BOB", "BOI",
+    "INDUSIND", "CITI", "RBL", "FEDERAL", "CANARA", "UNION", "IDBI", "HSBC", "SC",
+    "AMEX", "DBS", "AU", "BANDHAN", "UCO", "IOB", "KVB", "CUB", "CSB", "DCB",
+    "SIB", "TMB", "EQUITAS", "UJJIVAN", "PAYTM", "AIRTEL", "JIO", "SARASWAT",
+    "CENTRAL", "INDIAN", "MAHARASHTRA", "STANDARD", "BANK", "CARD", "UPI", "ATM",
+    "SMS", "OTP", "INR", "EMI", "NEFT", "IMPS", "RTGS", "THE", "FOR", "AND", "YOU",
+}
+_CONSONANTS = "BCDFGHJKLMNPQRSTVWXZ"
+_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def _sample_fictional_bank(rnd) -> str:
+    """Sample a strictly synthetic bank code (50% fictional word, 50% random 3-4 letter acronym)."""
+    if rnd.random() < 0.5:
+        return rnd.choice(_FICTIONAL_BANK_WORDS)
+    for _ in range(20):
+        k = 3 if rnd.random() < 0.7 else 4
+        code = "".join(rnd.choice(_CONSONANTS if i == 0 else _LETTERS) for i in range(k))
+        if code not in _REAL_BANK_BLOCKLIST:
+            return code
+    return "ZORVA"
+
+
+def _match_case(src: str, replacement: str) -> str:
+    """Match casing style of src span (ALLCAPS / Titlecase / lowercase) while keeping short acronyms crisp."""
+    letters = [c for c in src if c.isalpha()]
+    if not letters:
+        return replacement
+    if all(c.isupper() for c in letters):
+        return replacement.upper()
+    if all(c.islower() for c in letters):
+        return replacement.lower()
+    if len(replacement) <= 3 and replacement.isupper():
+        return replacement.upper()
+    return replacement.capitalize()
+
+
+def _bank_alias_pattern(alias: str) -> re.Pattern:
+    """Match standalone bank alias OR glued `<alias>bank` (e.g., ICICIBANK, KOTAKBANK) without matching inside VPAs."""
+    esc = re.escape(alias)
+    if alias.endswith("bank"):
+        return re.compile(r"(?i)(?<![a-z0-9])" + esc + r"(?![a-z0-9])")
+    return re.compile(r"(?i)(?<![a-z0-9])" + esc + r"(?=bank(?![a-z0-9])|(?![a-z0-9]))")
+
+
+def augment_bank_row(row: dict, rnd, prob: float = 0.35) -> dict:
+    """Dynamically substitute a bank mention with a synthetic unseen bank name (zero holdout bank leakage).
+
+    For non-DROP rows: replaces all occurrences of the labeled bank in `body` (outside merchant span) with a
+    fictional bank code and updates `label["bank"]` to that code (routing PocketExtractor bank_head -> "OTHER"
+    and supervising bank_span on unseen multi-subword bank names).
+    For DROP rows: with 0.25*prob, swaps any known bank mention to a fictional bank to prevent unseen-bank DROP FPs.
+    """
+    if prob <= 0.0:
+        return row
+    body = row["body"]
+    lab = row["label"]
+    kind = (lab.get("kind") or "DROP").upper()
+
+    if kind == "DROP":
+        if rnd.random() >= 0.25 * prob:
+            return row
+        for code, aliases in BANK_ALIASES.items():
+            if code in ("YES", "SC"):  # avoid replacing common English word 'yes' in DROP text
+                aliases = [a for a in aliases if len(a) >= 4]
+            for a in aliases:
+                rx = _bank_alias_pattern(a)
+                if rx.search(body):
+                    fake = _sample_fictional_bank(rnd)
+                    new_body = rx.sub(lambda m: _match_case(m.group(0), fake), body)
+                    return {"body": new_body, "label": lab}
+        return row
+
+    if rnd.random() >= prob:
+        return row
+    bank_raw = (lab.get("bank") or "").upper().replace("BANK", "").strip()
+    bank_code = bank_raw.split()[0] if bank_raw else ""
+    if not bank_code or bank_code == "NONE":
+        return row
+
+    cands = BANK_ALIASES.get(bank_code, [bank_code.lower()])
+    # Protect merchant char span from accidental overwrite
+    mer_bspan = _find_byte_span_merchant(body[:600], lab.get("merchant"))
+    mer_cspan = None
+    if mer_bspan:
+        prefix_bytes = body[:600].encode("utf-8")
+        mc0 = len(prefix_bytes[:mer_bspan[0]].decode("utf-8", errors="ignore"))
+        mc1 = len(prefix_bytes[:mer_bspan[1]].decode("utf-8", errors="ignore"))
+        mer_cspan = (mc0, mc1)
+
+    fake = _sample_fictional_bank(rnd)
+    new_body = body
+    replaced = False
+    for a in cands:
+        rx = _bank_alias_pattern(a)
+        matches = list(rx.finditer(new_body))
+        if not matches:
+            continue
+        # Rebuild from right to left skipping any overlap with merchant span
+        parts = list(new_body)
+        for m in reversed(matches):
+            if mer_cspan and not (m.end() <= mer_cspan[0] or m.start() >= mer_cspan[1]):
+                continue
+            orig = m.group(0)
+            rep = _match_case(orig, fake)
+            # If replacing a multi-word phrase like 'State Bank of India' or 'Yes Bank', keep grammatical 'Bank'
+            if "bank" in orig.lower() and not new_body[m.end():m.end() + 5].lower().startswith("bank"):
+                rep = f"{rep} Bank" if orig[0].isupper() and not orig.isupper() else f"{rep} BANK"
+            parts[m.start():m.end()] = list(rep)
+            replaced = True
+        new_body = "".join(parts)
+
+    if not replaced:
+        return row
+    new_lab = dict(lab)
+    new_lab["bank"] = fake
+    return {"body": new_body, "label": new_lab}
+
+
+def clean_extracted_bank(raw: str | None) -> str | None:
+    """Clean a pointer-extracted bank span into a canonical uppercase bank code (generic, zero holdout hardcoding)."""
+    if not raw:
+        return None
+    s = raw.strip(" \t\r\n.,:;/-|()[]{}\"'")
+    if not s:
+        return None
+    low = s.lower()
+    for phrase, canon in _CANON_PHRASE_MAP:
+        if phrase in low:
+            return canon
+    cleaned = re.sub(r"[^A-Z0-9 ]", " ", s.upper())
+    cleaned = re.sub(r"BANK\b", "", cleaned)
+    cleaned = cleaned.replace("BANK", " ")
+    toks = [t for t in cleaned.split() if t and t not in ("THE", "OF", "A", "C", "AC", "FROM", "BY", "VIA", "YOUR", "DEAR")]
+    return toks[0] if toks else None
 
 
 def format_target(lab: dict, compact: bool = False) -> str:
@@ -726,9 +885,8 @@ def _find_byte_span_bank(body: str, bank_val) -> tuple[int, int] | None:
         return None
     code = str(bank_val).upper().strip()
     cands = BANK_ALIASES.get(code, [code.lower()])
-    low = body.lower()
     for c in cands:
-        m = re.search(r"(?<![a-z0-9])" + re.escape(c) + r"(?![a-z0-9])", low)
+        m = _bank_alias_pattern(c).search(body)
         if m:
             return len(body[:m.start()].encode("utf-8")), len(body[:m.end()].encode("utf-8"))
     return None
@@ -870,7 +1028,7 @@ class PocketExtractor(_BackboneMixin):
                 ("amount_s", "amount_e", 0, 1, 1.0),
                 ("last4_s", "last4_e", 2, 3, 1.0),
                 ("merchant_s", "merchant_e", 4, 5, 1.0),
-                ("bank_s", "bank_e", 6, 7, 0.4),
+                ("bank_s", "bank_e", 6, 7, 1.0),
             ]
             for sk, ek, si, ei, w in span_specs:
                 # Do not apply label_smoothing to masked variable-length pointer logits (-1e4 pad entries)
@@ -918,7 +1076,7 @@ class PocketExtractor(_BackboneMixin):
         if bank == "NONE":
             bank_out = None
         elif bank == "OTHER":
-            bank_out = _extract(6, 7, max_w=24)
+            bank_out = clean_extracted_bank(_extract(6, 7, max_w=24))
         else:
             bank_out = bank
 

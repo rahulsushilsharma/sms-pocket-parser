@@ -14,7 +14,10 @@ from research.arch.config import PocketConfig, make_preset
 from research.arch.models import (
     PocketExtractor,
     PocketTransformer,
+    _find_byte_span_bank,
+    augment_bank_row,
     build_model,
+    clean_extracted_bank,
     decode_compact_target,
     encode_extractor_example,
     format_target,
@@ -327,3 +330,43 @@ def test_deep_supervision_and_mtp():
     out = m(ids, labels=labs, prefix_lens=plens)
     assert torch.isfinite(out["loss"])
     out["loss"].backward()
+
+
+def test_bank_span_glued_and_synthetic_bank_augmentation():
+    """Verify 100% glued bank span matching, zero holdout leakage in augmentation, and generic bank cleaning."""
+    import random
+    from research.arch.models import _REAL_BANK_BLOCKLIST
+
+    # Glued <BANK>BANK forms must match cleanly
+    s1 = "DEAR KOTAKBANK CARDMEMBER, PAYMENT OF Rs. 83158.76 RECEIVED TOWARDS YOUR CREDIT CARD ENDING WITH 2088."
+    sp1 = _find_byte_span_bank(s1, "KOTAK")
+    assert sp1 is not None and s1.encode()[sp1[0]:sp1[1]] == b"KOTAK"
+
+    s2 = "DEAR ICICIBANK CARDMEMBER, PAYMENT OF Rs. 8,608 RECEIVED."
+    sp2 = _find_byte_span_bank(s2, "ICICI")
+    assert sp2 is not None and s2.encode()[sp2[0]:sp2[1]] == b"ICICI"
+
+    # Multi-occurrence bank replacement + merchant VPA protection + OTHER routing
+    row = {
+        "body": "HDFC Bank: Rs 500.00 debited from HDFC A/c XX4321 to rahul@okhdfcbank on 26-11-26.",
+        "label": {"kind": "SPEND", "amount": "500.00", "direction": "DEBIT", "bank": "HDFC", "last4": "4321", "merchant": "rahul@okhdfcbank"},
+    }
+    rnd = random.Random(42)
+    aug = augment_bank_row(row, rnd, prob=1.0)
+    fake_bank = aug["label"]["bank"]
+    assert fake_bank not in _REAL_BANK_BLOCKLIST
+    assert "HDFC" not in aug["body"].replace("okhdfcbank", "")
+    assert "rahul@okhdfcbank" in aug["body"]  # VPA untouched
+
+    tok = ByteTokenizer()
+    cfg = make_preset("smoke_extractor")
+    ex = encode_extractor_example(aug["body"], aug["label"], tok, cfg)
+    assert ex["bank"] == cfg.bank_vocab.index("OTHER")
+    assert ex["bank_span"][0] > 0 and ex["bank_span"][1] >= ex["bank_span"][0]
+
+    # Generic canonical bank cleaning (no holdout-bank hardcoding)
+    assert clean_extracted_bank("Kotak Bank") == "KOTAK"
+    assert clean_extracted_bank("KOTAKBANK") == "KOTAK"
+    assert clean_extracted_bank("RBL Bank.") == "RBL"
+    assert clean_extracted_bank("State Bank of India") == "SBI"
+    assert clean_extracted_bank("Zorva") == "ZORVA"

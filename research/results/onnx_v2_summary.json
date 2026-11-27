@@ -1,0 +1,98 @@
+{
+  "full_v2_ext5m_bpe1024_bankaug": {
+    "fp32": {
+      "disk_mb": 21.21,
+      "exact": 0.9333,
+      "drop_fp": 0,
+      "drop_total": 100,
+      "ort_cpu4_p50_ms": 29.52
+    },
+    "int8": {
+      "disk_mb": 6.11,
+      "exact": 0.9333,
+      "drop_fp": 0,
+      "drop_total": 100,
+      "ort_cpu4_p50_ms": 26.94
+    }
+  },
+  "full_v2_ext2m_bpe1024_bankaug": {
+    "fp32": {
+      "disk_mb": 9.35,
+      "exact": 0.9533,
+      "drop_fp": 1,
+      "drop_total": 100,
+      "ort_cpu4_p50_ms": 12.84
+    },
+    "int8": {
+      "disk_mb": 2.98,
+      "exact": 0.9533,
+      "drop_fp": 1,
+      "drop_total": 100,
+      "ort_cpu4_p50_ms": 16.06
+    }
+  },
+  "v2_ext5m_bpe1024_bankaug_public_bench": {
+    "fp32": {
+      "disk_mb": 21.21,
+      "exact": 0.9533,
+      "drop_fp": 0,
+      "drop_total": 100,
+      "ort_cpu4_p50_ms": 31.51
+    },
+    "int8": {
+      "disk_mb": 6.11,
+      "exact": 0.95,
+      "drop_fp": 0,
+      "drop_total": 100,
+      "ort_cpu4_p50_ms": 27.09
+    }
+  },
+  "v2_ext5m_bpe1024_bankaug_holdout_bank": {
+    "fp32": {
+      "disk_mb": 21.21,
+      "exact": 0.9982,
+      "drop_fp": 0,
+      "drop_total": 0,
+      "ort_cpu4_p50_ms": 27.05
+    },
+    "int8": {
+      "disk_mb": 6.11,
+      "exact": 0.9982,
+      "drop_fp": 0,
+      "drop_total": 0,
+      "ort_cpu4_p50_ms": 23.62
+    }
+  },
+  "v2_ext2m_bpe1024_bankaug_public_bench": {
+    "fp32": {
+      "disk_mb": 9.35,
+      "exact": 0.96,
+      "drop_fp": 0,
+      "drop_total": 100,
+      "ort_cpu4_p50_ms": 16.7
+    },
+    "int8": {
+      "disk_mb": 2.98,
+      "exact": 0.96,
+      "drop_fp": 0,
+      "drop_total": 100,
+      "ort_cpu4_p50_ms": 13.57
+    }
+  },
+  "v2_ext2m_bpe1024_bankaug_holdout_bank": {
+    "fp32": {
+      "disk_mb": 9.35,
+      "exact": 0.6789,
+      "drop_fp": 0,
+      "drop_total": 0,
+      "ort_cpu4_p50_ms": 13.34
+    },
+    "int8": {
+      "disk_mb": 2.98,
+      "exact": 0.6807,
+      "drop_fp": 0,
+      "drop_total": 0,
+      "ort_cpu4_p50_ms": 12.85
+    }
+  }
+}
