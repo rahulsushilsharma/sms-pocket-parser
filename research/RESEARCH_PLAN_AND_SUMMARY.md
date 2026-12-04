@@ -66,33 +66,40 @@ Fetched live from the official arXiv API via `research/scripts/fetch_papers.py` 
 | `research/scripts/fetch_papers.py` | Live arXiv API fetcher + optional PDF downloader. |
 | `research/scripts/make_splits.py` | Builds leak-free `train_research`, `val_id`, `val_unseen_tpl`, `test_unseen_tpl`, and `test_holdout_bank` splits (supports `--synth-only`). |
 | `research/scripts/export_onnx.py` | ONNX export + dynamic INT8 quantization + ONNX Runtime CPU latency benchmark for mobile deployment. |
+| `research/scripts/bench_pixel8_ort.py` & `pixel_ort_bench.cpp` | Cross-compiled ARM64 ONNX Runtime Android 1.20.0 benchmark & accuracy verifier over ADB. |
+| `research/scripts/eval_private_gold.py` | Privacy-preserving local-only evaluator for real-inbox blind `gold_test` (aggregate counts only). |
+| `research/scripts/generate_figures.py` | Pure-Python generator producing publication SVG & PGFPlots `.tex` figures from logged JSON/JSONL data. |
 | `research/arch/config.py` | `PocketConfig` dataclass + 14 strictly iso-parameter presets across **2M**, **5M**, and **15M** tiers (±1.5% actual variance). |
 | `research/arch/components.py` | `RMSNorm`, offset-aware `RotaryEmbedding`, `SwiGLU`, `Attention` (GQA + QK-Norm + KV-cache + RoPE-correct `DiffAttn` + bounded `GatedV`), padding-safe `FineGrainedMoE`, zero-dead-slot `DepthwiseLoRA`, causally valid token-skipping `MixtureOfDepths`, dynamic non-negative `mHCStreamMixer`, output-aggregating `AttnResAggregator`, `BitLinear`. |
 | `research/arch/models.py` | `PocketTransformer` (Prefix-LM + KV-cache + coda-aligned LoopCD + deep supervision + MTP + compact targets) and `PocketExtractor` (1-pass bidirectional classifier + pointer spans), with exact linear + attention `profile_stats()`. |
 | `research/arch/tokenizer.py` | 260-token `ByteTokenizer` and fast word-frequency-weighted `CompactBPETokenizer` (both with exact UTF-8 byte offsets). |
 | `research/arch/optim.py` | `Muon` + `AdamW` hybrid optimizer (excluding routers, mHC, AttnRes, LoRA, embeddings, and small heads from Muon) + unified cosine warmup LR scheduler. |
 | `research/train.py` | Unified trainer for `PocketTransformer` and `PocketExtractor` with warmup+cosine LR, template-disjoint validation & best-checkpoint selection, `--loop-jitter`, `--deep-sup`, `--kd-data`, and clean in-memory synthetic `--smoke` mode. |
+| `research/train_hf_baseline.py` | Tiny pretrained encoder controls (`BERT-Tiny`, `ELECTRA-Small`) with identical 1-pass heads, `--bank-aug-prob`, and `ft_eval.py` scoring. |
 | `research/train_colab.py` | Cell-based Google Colab L4 runner building OOD splits, selecting on dev splits, probing Stage 3 (`T` & `loop_cd_alpha`), and evaluating finalists once on blind sets. |
 | `research/eval/benchmark.py` | Unified evaluator & Pareto profiler (`--max-new-tokens 256`, `--loop-cd-alpha`, KV-cache, CUDA sync + `--cpu-bench`, tokenizer-accurate FLOPs, split-aware `leaderboard.md`). |
-| `research/tests/test_arch.py` | 12 unit & regression tests covering ±5% iso-param budgets, DiffAttn RoPE invariance, AttnRes gradients & coda invariance, GatedV sign/bounds, causal MoD zero-leakage, MoE padding safety, KV-cache bit-exactness, Muon filtering, BPE speed/offsets, and extractor roundtrips. |
+| `research/results/*` | 153-run `results.jsonl`, `leaderboard.md`, `EXPERIMENT_REPORT.md`, `pixel8_ort_bench.json`, `onnx_v2_summary.json`, and `private_gold_summary.json`. |
+| `research/paper/*` | Complete arXiv-ready LaTeX manuscript (`paper.tex`, `extra_refs.bib`) and 4 vector figures (`figures/fig1..fig4.{svg,tex}`). |
+| `research/tests/test_arch.py` | 13 unit & regression tests covering ±5% iso-param budgets, DiffAttn RoPE invariance, AttnRes gradients & coda invariance, GatedV sign/bounds, causal MoD zero-leakage, MoE padding safety, KV-cache bit-exactness, Muon filtering, BPE speed/offsets, extractor roundtrips, and glued/synthetic bank augmentation. |
 
 ---
 
 ## 5. Experimental Results & Verification
 
-> **Full 106-Run Experimental Report:** See [`research/results/EXPERIMENT_REPORT.md`](results/EXPERIMENT_REPORT.md), [`research/results/leaderboard.md`](results/leaderboard.md), and raw logs in [`research/results/results.jsonl`](results/results.jsonl).
+> **Full 153-Run Experimental Report & Paper:** See [`research/results/EXPERIMENT_REPORT.md`](results/EXPERIMENT_REPORT.md), [`research/results/leaderboard.md`](results/leaderboard.md), [`research/results/private_gold_summary.json`](results/private_gold_summary.json), [`research/paper/paper.tex`](paper/paper.tex), and raw logs in [`research/results/results.jsonl`](results.jsonl).
 
-### Headline Deployable Champions vs. Locked 300M Baseline (Colab L4 + 4-Thread ONNX Runtime CPU)
+### Headline Deployable Champions vs. Locked 300M Baseline (Colab L4 + Physical Pixel 8 ARM64 + Blind Real-Inbox `gold_test`)
 
-| Model | Params | Real Disk Size | `public_bench` Exact (n=300) | Kind | DROP FP | `test_unseen_tpl` Exact (n=1,688) | 4-Thread CPU p50 |
+| Model | Params | Real Disk Size | `gold_test` (`n=162`) | `public_bench` (`n=300`) | DROP FP (`gold`/`pub`) | `test_unseen_tpl` (`n=1,688`) | Pixel 8 ARM64 p50 (RSS) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **`MNN-Pocket-0.3B`** *(Locked Baseline, int4)* | 300.0M | 170.0 MB | 91.7% | 96.0% | 0 / 100 | — | 647 ms *(Pixel 8)* |
-| **`full_ext5m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **5.22M** | **6.11 MB** | **96.00%** | **100.0%** | **0 / 100** | **96.2%** (`0/612` FP) | **6.24 ms** *(ORT CPU)* |
-| **`full_ext2m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **2.18M** | **2.98 MB** | **95.67%** | **99.7%** | **0 / 100** | **98.0%** (`0/612` FP) | **3.92 ms** *(ORT CPU)* |
-| **`full_ext5m_bitnet_bpe1024`** *(1-pass **1.58-bit ternary**)* | **5.24M** | **~1.25 MB** *(est.)* | **96.00%** | **100.0%** | **0 / 100** | **95.9%** (`0/612` FP) | 45 ms *(PyTorch QAT)* |
+| **`MNN-Pocket-0.3B`** *(Locked Baseline, int4)* | 300.0M | 170.0 MB | 91.40% | 91.7% | 0/88 \| 0/100 | — | 647.0 ms (490 MB) |
+| **`full_ext5m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **5.22M** | **6.11 MB** | **97.53%** | **96.00%** | **0/88 \| 0/100** | **96.2%** (`0/612` FP) | **5.14 ms** (41.5 MB) |
+| **`full_ext2m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **2.18M** | **2.98 MB** | **97.53%** | **95.67%** | **0/88 \| 0/100** | **98.0%** (`0/612` FP) | **2.69 ms** (33.9 MB) |
+| **`v2_ext5m_bpe1024_bankaug`** *(KOTAK/RBL held out, INT8)* | **5.22M** | **6.11 MB** | **97.53%** | 95.33% | **0/88 \| 0/100** | **96.0%** (`0/612` FP) | — *(same graph)* |
+| **`full_ext5m_bitnet_bpe1024`** *(1-pass **1.58-bit ternary**)* | **5.24M** | **~1.25 MB** *(est.)* | **94.44%** | **96.00%** | **0/88 \| 0/100** | **95.9%** (`0/612` FP) | 36.3 ms *(x86 eager)* |
 
-### Unit & Regression Tests (`python3`, PyTorch 2.8.0+cpu)
-All **12 / 12** tests passed:
+### Unit & Regression Tests (`~/.venvs/pocketdec/bin/python`, PyTorch 2.8.0+cpu)
+All **13 / 13** tests passed:
 - `test_iso_param_budgets` — PASS
 - `test_all_presets_forward_backward_and_stats` — PASS
 - `test_diff_attn_rope_relative_invariance` — PASS
@@ -105,6 +112,7 @@ All **12 / 12** tests passed:
 - `test_muon_filtering_and_cosine_scheduler` — PASS
 - `test_deep_supervision_and_mtp` — PASS
 - `test_byte_max_new_tokens_and_compact_target_and_bpe_speed` — PASS
+- `test_bank_span_glued_and_synthetic_bank_augmentation` — PASS
 
 ### Verified Iso-Parameter Preset Table (ByteTokenizer, `P=108`, `G=70` LM / `G=0` Extractor; linear + attention FLOPs)
 

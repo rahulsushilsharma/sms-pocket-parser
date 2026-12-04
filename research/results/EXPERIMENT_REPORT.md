@@ -1,8 +1,9 @@
 # SMS Pocket Parser — Efficient Small-Transformer Experimental Report
 
-> **Date:** 2026-11-27  
+> **Date:** 2026-11-27 (updated 2026-12-04 with real-inbox `gold_test`, figures, and paper manuscript)  
 > **Hardware:** Google Colab NVIDIA L4 & Tesla T4 + Real **Pixel 8 (`aarch64`)** ONNX Runtime Android 1.20.0 + 4-thread x86 CPU ORT  
-> **Logged Runs:** **153** complete evaluation records in [`research/results/results.jsonl`](results.jsonl) & [`research/results/leaderboard.md`](leaderboard.md), plus real Pixel 8 logs in [`pixel8_ort_bench.json`](pixel8_ort_bench.json) & [`onnx_v2_summary.json`](onnx_v2_summary.json)  
+> **Logged Runs:** **153** complete evaluation records in [`research/results/results.jsonl`](results.jsonl) & [`research/results/leaderboard.md`](leaderboard.md), real Pixel 8 logs in [`pixel8_ort_bench.json`](pixel8_ort_bench.json) & [`onnx_v2_summary.json`](onnx_v2_summary.json), and real-inbox blind `gold_test` (`n=162`) in [`private_gold_summary.json`](private_gold_summary.json)  
+> **Paper & Figures:** [`research/paper/paper.tex`](../paper/paper.tex) + [`research/paper/figures/`](../paper/figures/fig1_pareto_frontier.svg) (`fig1_pareto_frontier`, `fig2_ablations`, `fig3_unseen_banks`, `fig4_test_time_loops`, generated via [`generate_figures.py`](../scripts/generate_figures.py))  
 > **Data Hygiene:** 100% synthetic/public (`sms_public_data_v6.tgz`), leak-free template-disjoint (`val_unseen_tpl` n=1,638; `test_unseen_tpl` n=1,688) and bank-disjoint (`test_holdout_bank` `KOTAK,RBL`, n=1,710) splits; zero overlap with `bench/public_bench.jsonl`.
 
 ---
@@ -11,13 +12,21 @@
 
 All latency and Peak RSS numbers below (except the un-packed BitNet QAT estimate and pretrained HF upper bound) are measured directly on the **exact same physical Pixel 8 (`aarch64`)** over ADB, running all **300 real `bench/public_bench.jsonl` SMS** and verifying exact accuracy from device outputs:
 
-| Model | Params | Real Disk | `public_bench` Exact (`n=300`) | DROP FP | Blind `test_unseen_tpl` (`n=1,688`) | **Pixel 8 p50 (4T / 1T)** | **Pixel 8 Peak RSS** |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| **`MNN-Pocket-0.3B`** *(Locked Baseline, int4)* | 300.0M | 170.0 MB | 91.7% | 0 / 100 | — | 647.0 ms / — | 490.0 MB |
-| **`full_ext5m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **5.22M** *(57×)* | **6.11 MB** *(28×)* | **96.00%** *(+4.3%)* | **0 / 100** | **96.2%** (`0/612` FP) | **5.14 ms** (**126×**) / **6.40 ms** | **41.5 MB** (**11.8×**) |
-| **`full_ext2m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **2.18M** *(138×)* | **2.98 MB** *(57×)* | **95.67%** *(+4.0%)* | **0 / 100** | **98.0%** (`0/612` FP) | **2.69 ms** (**241×**) / **3.19 ms** | **33.9 MB** (**14.4×**) |
-| **`full_ext5m_bitnet_bpe1024`** *(1.58-bit ternary QAT)* | **5.24M** *(57×)* | **~1.25 MB** *(est.)* | **96.00%** *(+4.3%)* | **0 / 100** | **95.9%** (`0/612` FP) | 45.0 ms *(eager PyTorch)* | — |
-| **`ELECTRA-Small + bank_aug`** *(pretrained upper bound)* | 13.49M *(22×)* | ~15 MB *(est. int8)* | **97.67%** *(+6.0%)* | **0 / 100** | **97.8%** (`0/612` FP) | 22.8 ms *(eager PyTorch)* | — |
+| Model | Params | Real Disk | **`gold_test` (`n=162`)** | `public_bench` (`n=300`) | DROP FP (`gold`/`pub`) | Blind `test_unseen_tpl` (`n=1,688`) | **Pixel 8 p50 (4T / 1T)** | **Pixel 8 Peak RSS** |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`MNN-Pocket-0.3B`** *(Locked Baseline, int4)* | 300.0M | 170.0 MB | 91.40% | 91.7% | 0/88 \| 0/100 | — | 647.0 ms / — | 490.0 MB |
+| **`full_ext5m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **5.22M** *(57×)* | **6.11 MB** *(28×)* | **97.53%** *(+6.1%)* | **96.00%** *(+4.3%)* | **0/88 \| 0/100** | **96.2%** (`0/612` FP) | **5.14 ms** (**126×**) / **6.40 ms** | **41.5 MB** (**11.8×**) |
+| **`full_ext2m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **2.18M** *(138×)* | **2.98 MB** *(57×)* | **97.53%** *(+6.1%)* | **95.67%** *(+4.0%)* | **0/88 \| 0/100** | **98.0%** (`0/612` FP) | **2.69 ms** (**241×**) / **3.19 ms** | **33.9 MB** (**14.4×**) |
+| **`v2_ext5m_bpe1024_bankaug`** *(KOTAK/RBL held out, INT8)* | **5.22M** *(57×)* | **6.11 MB** *(28×)* | **97.53%** *(+6.1%)* | 95.33% | **0/88 \| 0/100** | **96.0%** (`0/612` FP) | — *(same graph as ext5m)* | — |
+| **`full_ext5m_bitnet_bpe1024`** *(1.58-bit ternary QAT)* | **5.24M** *(57×)* | **~1.25 MB** *(est.)* | **94.44%** *(+3.0%)* | **96.00%** *(+4.3%)* | **0/88 \| 0/100** | **95.9%** (`0/612` FP) | 36.3 ms *(x86 eager)* | — |
+| **`ELECTRA-Small + bank_aug`** *(pretrained upper bound)* | 13.49M *(22×)* | ~15 MB *(est. int8)* | — | **97.67%** *(+6.0%)* | — \| **0/100** | **97.8%** (`0/612` FP) | 22.8 ms *(x86 eager)* | — |
+
+### 1.1 Real-Inbox Blind Gold Verification (`n=162`, `private_gold_summary.json`)
+Evaluated locally once via [`eval_private_gold.py`](../scripts/eval_private_gold.py) (aggregate metrics only, zero SMS text logged):
+* **`full_ext5m_bpe1024` (`97.53%`, CI `[95.06%, 99.38%]`, `0/88` FP):** Beats `MNN-Pocket-0.3B` (`91.40%`) by **`+6.13%`**, with `kind 98.15%`, `amount 99.38%`, `direction 99.38%`, `bank 98.77%`, `last4 99.38%`, `merchant 98.77%`.
+* **`full_ext2m_bpe1024` (`97.53%`, CI `[95.06%, 99.38%]`, `0/88` FP):** Identical `+6.13%` exact-match gain at `2.18M` params (`kind 97.53%`, `amount/direction/bank/last4/merchant 98.77%`).
+* **`v2_ext5m_bpe1024_bankaug` (`97.53%`, CI `[95.06%, 99.38%]`, `0/88` FP):** Achieves the exact same **`97.53%`** real-inbox score despite having `KOTAK` & `RBL` completely removed from its training data (`bank 99.38%`). By contrast, `v2_ext2m_bpe1024_bankaug` scored `95.06%` (`2/88` FP), confirming `5M` as the stronger capacity point for bank-augmented generalization.
+* **Sim-to-Real Closed Without Teacher KD:** Because scratch 1-pass extractors already surpass the `0.3B` teacher by `+6.13%` on real blind SMS, Teacher KD (`--kd-data`) is unnecessary. Note also mild `bank_aug` variance on `splits_full` (`full_v2_ext5m`: `93.33%` `public_bench` vs `v2_ext5m`: `95.33%` `public_bench`, `99.82%` unseen banks, `97.53%` `gold_test`), making `v2_ext5m_bpe1024_bankaug` the strongest all-around 5M candidate.
 
 * **Zero Quantization Degradation (FP32 → Dynamic INT8 ONNX `MatMul`):** Verified bit-exact on both x86 ORT and Pixel 8 ARM64 (`full_ext5m`: `96.00% → 96.00%`; `full_ext2m`: `95.67% → 95.67%`; `v2_ext5m_bankaug` on `test_holdout_bank` n=1,710: **`99.82% → 99.82%`**; `v2_ext2m_bankaug` on `public_bench`: **`96.00% → 96.00%`**).
 
@@ -122,4 +131,4 @@ All models trained from scratch on identical `train_research.jsonl` (13,513 rows
 
 * **Graceful 3× Depth Extrapolation:** Stochastic `--loop-jitter` + clamped loop embeddings prevented collapse up to $T=12$ and **monotonically reduced DROP FP** (`10 → 7/557` extractor, `3 → 2/557` LM). Deep supervision allowed $T=2$ LM (`89.26%`) to beat $T=4$ (`88.71%`) and `dense_5m` (`89.01%`) at half compute, rendering LoopCD neutral (`-0.07%`).
 * **Capacity Sweet Spot (`2M → 5M → 15M`):** On 13.5k rows, `extractor_15m` (`15.05M`, `92.25%`) slightly overfit relative to `2M` (`94.30%` BPE) and `5M` (`94.10%` BPE). However, **`5M` is the clear sweet spot for zero-shot unseen banks** (`99.82%` on `test_holdout_bank` vs `67.60%` for `2M`).
-* **Remaining Scope Note:** Real-inbox blind evaluation (`private_gold_test`, n=162) stays local-only via `research/scripts/eval_private_gold.py` (which prints aggregate counts only and never reads or logs private SMS text into this public repository).
+* **Remaining Scope Note:** Real-inbox blind evaluation (`private_gold_test`, `n=162`) is now **closed** and logged in [`private_gold_summary.json`](private_gold_summary.json) (`97.53%`, `0/88` FP). Optional future engineering items: packed 1.58-bit ARM64 kernels for BitNet and Pixel 8 re-benchmarking specifically on the `v2_ext5m_bpe1024_bankaug.int8.onnx` artifact.

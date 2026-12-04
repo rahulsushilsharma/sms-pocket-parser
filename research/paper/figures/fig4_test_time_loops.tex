@@ -1,0 +1,35 @@
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.48\linewidth,
+  height=5.2cm,
+  xlabel={Test-time loops $T$},
+  ylabel={Exact Match (\%)},
+  xtick={2,3,4,6,8,12},
+  ymin=87.5, ymax=93.2,
+  grid=both,
+  grid style={dashed, gray!25},
+  legend style={at={(0.5,1.04)}, anchor=south, legend columns=2, font=\scriptsize},
+]
+\addplot[thick, mark=*, color=teal] coordinates {(2,91.51) (3,92.06) (4,92.19) (6,92.12) (8,92.00) (12,91.64)};
+\addplot[thick, mark=square*, color=red!75!black] coordinates {(2,89.26) (4,88.71) (6,88.58) (8,88.46) (12,88.22)};
+\legend{Looped Extractor-5M, Looped-5M LM}
+\end{axis}
+\end{tikzpicture}%
+\hfill
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.48\linewidth,
+  height=5.2cm,
+  xlabel={Test-time loops $T$},
+  ylabel={DROP False Positives (/557)},
+  xtick={2,3,4,6,8,12},
+  ymin=0, ymax=12,
+  grid=both,
+  grid style={dashed, gray!25},
+  legend style={at={(0.5,1.04)}, anchor=south, legend columns=2, font=\scriptsize},
+]
+\addplot[thick, mark=*, color=teal] coordinates {(2,10) (3,9) (4,9) (6,7) (8,7) (12,7)};
+\addplot[thick, mark=square*, color=red!75!black] coordinates {(2,3) (4,3) (6,2) (8,2) (12,2)};
+\legend{Looped Extractor-5M, Looped-5M LM}
+\end{axis}
+\end{tikzpicture}

@@ -1,0 +1,249 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{natbib}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{microtype}
+\usepackage{xcolor}
+
+\title{Pocket-Sized Structured Extraction: Beating 300M-Parameter LLMs on Real Mobile Banking SMS with 2M--5M Parameter 1-Pass Transformers}
+\author{SMS Pocket Parser Research Team}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+On-device financial SMS parsing requires extracting six structured fields (\texttt{kind}, \texttt{amount}, \texttt{direction}, \texttt{bank}, \texttt{last4}, \texttt{merchant}) while maintaining near-zero false positives on non-transactional messages (\texttt{DROP}, such as OTPs and promotional spam). A fine-tuned 300M-parameter mobile LLM baseline (\texttt{MNN-Pocket-0.3B}, 170\,MB INT4) achieves 91.7\% exact match on the public benchmark and 91.4\% on a real-inbox blind test, but requires 647\,ms median latency and 490\,MB peak RAM on a Google Pixel 8 CPU. Across 153 controlled experiments, we show that task-matched 2.18M--5.22M parameter 1-pass bidirectional extractors (\texttt{PocketExtractor}) trained from scratch on domain-compact BPE-1024 tokens decisively surpass the 300M LLM. Quantized to dynamic INT8 ONNX with zero accuracy degradation, our 2.18M and 5.22M extractors achieve \textbf{97.53\% exact match} ($0/88$ \texttt{DROP} false positives) on the real-inbox blind gold test ($+6.13\%$ over the 300M baseline) and \textbf{95.67\%--96.00\%} on \texttt{public\_bench}, while running in \textbf{2.69\,ms--5.14\,ms} median latency (up to \textbf{241$\times$ faster}) with \textbf{33.9--41.5\,MB} peak RSS (up to \textbf{14.4$\times$ less RAM}) and \textbf{2.98--6.11\,MB} disk footprint on physical Pixel 8 ARM64 hardware. Furthermore, we identify a critical out-of-distribution (OOD) failure mode where both scratch and pretrained (\texttt{BERT-Tiny}, \texttt{ELECTRA-Small}) models score 0.00\% on unseen banks, and resolve it via per-epoch synthetic fictional-bank randomization, lifting scratch 5.22M zero-shot unseen-bank accuracy from 0.00\% to \textbf{99.82\%}.
+\end{abstract}
+
+\section{Introduction}
+Personal finance applications on mobile devices increasingly rely on local, privacy-preserving extraction of structured transaction records from banking and card SMS. Unlike cloud-scale named-entity recognition, mobile deployment imposes strict constraints: sub-10\,MB disk budgets, low peak memory, millisecond-level CPU latency, and near-zero false positives on adversarial \texttt{DROP} messages (OTPs, courier alerts, and loan promotions that share currency symbols and banking keywords).
+
+A common engineering approach is to LoRA fine-tune a small general-purpose autoregressive LLM, such as \texttt{MNN-Pocket-0.3B} (300M parameters, 170\,MB INT4), which achieves 91.7\% exact match on \texttt{public\_bench} and 91.4\% on a blind real-inbox gold test, at 647\,ms median latency and 490\,MB peak RSS on a Pixel 8 CPU. However, general-purpose autoregressive LLMs suffer from three structural inefficiencies on short, bounded-schema SMS extraction:
+\begin{enumerate}
+  \item \textbf{Vocabulary and Embedding Waste:} General 30k--65k tokenizers consume a disproportionate share of parameter budgets in compact models while fragmenting domain primitives (UPI handles, Indian comma-formatted amounts, and masked account numbers).
+  \item \textbf{Autoregressive Decoding Overhead:} SMS bodies are short ($\le 600$ characters), yet token-by-token JSON generation accounts for $\sim$70\% of inference latency and introduces syntax drift and causal blindness over the input prefix.
+  \item \textbf{OOD Memorization vs.\ Structural Generalization:} Standard in-distribution benchmarks often share template skeletons with training data, masking failures on unseen message templates and unseen bank names.
+\end{enumerate}
+
+We systematically investigate whether modern efficient transformer innovations---including 1-pass bidirectional span-pointer extraction, looped/recurrent depth \citep{dehghani2018universal,geiping2025recurrent,bae2024relaxed}, fine-grained Mixture-of-Experts \citep{dai2024deepseekmoe,wang2024auxfree}, Mixture-of-Depths \citep{raposo2024mod}, Differential Attention \citep{ye2024differential}, Hyper-Connections \citep{zhu2024hyperconnections,mhc2025}, Attention Residuals \citep{attnres2026}, BitNet b1.58 quantization \citep{ma2024bitnet}, compact tokenization, and the Muon optimizer \citep{jordan2024muon}---can push 2M--5M parameter models past the 300M LLM frontier.
+
+Our contributions are fourfold:
+\begin{itemize}
+  \item \textbf{Anti-Leakage OOD Benchmark & Checkpoint-Selection Diagnosis:} We uncover 97.0\% template-skeleton overlap between \texttt{public\_bench} and public training splits, construct strictly template-disjoint and bank-disjoint splits, and diagnose the OOD \texttt{val\_loss} checkpoint-selection trap.
+  \item \textbf{1-Pass Extraction Dominance:} Under strict iso-parameter ($\pm 1.5\%$) controls across 3 seeds, 1-pass \texttt{PocketExtractor} outperforms iso-parameter Prefix-LM autoregressive decoding by $+3.60\%$ on blind unseen templates at 15$\times$--35$\times$ lower CPU latency, and achieves \textbf{97.53\%} ($0/88$ \texttt{DROP} FP) on real-inbox blind SMS.
+  \item \textbf{Zero-Shot Unseen-Bank Generalization:} We show that even pretrained \texttt{BERT-Tiny} and \texttt{ELECTRA-Small} score 0.00\% on held-out banks without augmentation, and solve this with per-epoch synthetic fictional-bank randomization plus glued \texttt{<BANK>BANK} span alignment, lifting scratch 5.22M unseen-bank accuracy to \textbf{99.82\%}.
+  \item \textbf{Verified Pixel 8 ARM64 Deployment:} Dynamic INT8 \texttt{MatMul} ONNX quantization yields 0.00\% accuracy loss and runs in \textbf{2.69\,ms--5.14\,ms} p50 on physical Pixel 8 hardware (\textbf{241$\times$ faster}, \textbf{14.4$\times$ less RAM}, \textbf{57$\times$ smaller} than \texttt{MNN-Pocket-0.3B}).
+\end{itemize}
+
+\section{Related Work}
+\paragraph{Looped and Recurrent-Depth Transformers.} Weight-tied recurrent depth decouples parameter count from effective computation depth, pioneered by Universal Transformers \citep{dehghani2018universal} and scaled in Huginn \citep{geiping2025recurrent}, latent reasoning \citep{saunshi2025looped}, HRM \citep{wang2025hrm}, and TRM \citep{jolicoeur2025trm}. Relaxed Recursive Transformers \citep{bae2024relaxed} add depth-wise LoRA adapters per loop, while MELT \citep{melt2026} and LoopCD \citep{loopcd2026} target mobile KV-cache sharing and contrastive early-exit decoding. We evaluate strict weight-tying, depth-wise LoRA, and LoopCD under iso-parameter budgets.
+\paragraph{Conditional Compute and Modern Residual/Attention Blocks.} DeepSeekMoE \citep{dai2024deepseekmoe} and auxiliary-loss-free balancing \citep{wang2024auxfree} enable fine-grained expert routing, while Mixture-of-Depths (MoD) \citep{raposo2024mod} skips unimportant tokens. Recent architectural refinements include Differential Attention \citep{ye2024differential} for noise cancellation, doubly stochastic Hyper-Connections (mHC) \citep{zhu2024hyperconnections,mhc2025}, Attention Residuals (AttnRes) \citep{attnres2026}, and modern edge backbones \citep{liu2024mobilellm,warner2024modernbert,dong2024hymba,dao2024mamba2,allal2025smollm2} built on RoPE \citep{su2021roformer}, SwiGLU \citep{shazeer2020glu}, and GQA \citep{ainslie2023gqa}.
+\paragraph{Quantization, Tokenization, Extraction, and Optimization.} BitNet b1.58 \citep{ma2024bitnet} trains native ternary $\{-1,0,+1\}$ weights via straight-through estimation. Byte-level modeling \citep{pagnoni2024blt} avoids subword fragmentation, whereas GLiNER \citep{zaratiana2023gliner} demonstrates fast bidirectional span extraction. We compare scratch domain-BPE and byte models against pretrained \texttt{BERT-Tiny} \citep{turc2019wellread} and \texttt{ELECTRA-Small} \citep{clark2020electra}, and ablate Muon \citep{jordan2024muon} against AdamW.
+
+\section{Dataset Hygiene, Anti-Leakage Discovery, and Protocol}
+\label{sec:protocol}
+All research training and ablations use strictly synthetic and public data from \texttt{sms\_public\_data\_v6.tgz} (zero overlap with \texttt{bench/public\_bench.jsonl} and zero private SMS).
+\paragraph{97\% Template Overlap in \texttt{public\_bench}.} Running template-skeleton normalization across the 19,301 public training rows and the 300 rows in \texttt{public\_bench} revealed that \textbf{291/300 (97.0\%)} of \texttt{public\_bench} rows share an exact template skeleton with the training pool. While \texttt{public\_bench} deduplicates exact SMS bodies, scratch-trained 2M--15M models can memorize seen templates without generalizing OOD.
+\paragraph{Leak-Free OOD Splits and Real-Inbox Blind Gold.} We partition the public pool into five strictly isolated splits: \texttt{train\_research} (13,513 rows, 2,836 skeletons, with \texttt{KOTAK} and \texttt{RBL} completely removed), \texttt{val\_id} (711 rows, in-distribution), \texttt{val\_unseen\_tpl} (1,638 rows, 345 unseen skeletons, 557 \texttt{DROP} rows; primary dev selection split), \texttt{test\_unseen\_tpl} (1,688 rows, 368 unseen skeletons, 612 \texttt{DROP} rows; blind OOD test), and \texttt{test\_holdout\_bank} (1,710 rows, 100\% \texttt{KOTAK}/\texttt{RBL}). For head-to-head deployable comparison, \texttt{splits\_full} trains on all banks (15,934 rows) while preserving template-disjoint \texttt{val\_unseen\_tpl} and \texttt{test\_unseen\_tpl}. Finally, we evaluate finalists once locally on the hand-verified real-inbox blind \texttt{gold\_test} ($n=162$, 88 \texttt{DROP} rows) via \texttt{eval\_private\_gold.py}, which outputs aggregate metrics only.
+\paragraph{Scoring Parity and the OOD \texttt{val\_loss} Trap.} Every model (generative LM or 1-pass extractor) is scored using exact \texttt{tools/ft\_eval.py} normalization and merchant snapping. Early experiments revealed that uncalibrated cross-entropy \texttt{val\_loss} on \texttt{val\_unseen\_tpl} bottoms out at epochs 1--3 (when logits are soft) and rises thereafter even as exact-match accuracy climbs steeply. Switching checkpoint selection to actual \texttt{val\_exact} with label smoothing ($\epsilon=0.05$) applied strictly to fixed-vocab classification heads (never masked span pointer logits) immediately raised \texttt{extractor\_5m\_byte} from 91.82\% to 93.83\%.
+
+\section{Architectures and Training Methodology}
+\subsection{Model Families: \texttt{PocketExtractor} vs.\ \texttt{PocketTransformer}}
+Both model families share a modern PreNorm backbone using RMSNorm, RoPE \citep{su2021roformer}, SwiGLU \citep{shazeer2020glu}, and GQA \citep{ainslie2023gqa}.
+\begin{itemize}
+  \item \textbf{\texttt{PocketExtractor} (1-Pass Bidirectional):} Encodes the SMS in a single bidirectional pass ($L$ layers, or prelude $\to$ $T$-looped core $\to$ coda), then predicts \texttt{kind}, \texttt{direction}, and \texttt{bank} via mean-pooled classification heads, and extracts \texttt{amount}, \texttt{last4}, \texttt{merchant}, and fallback \texttt{bank\_span} via token-level start/end pointer heads.
+  \item \textbf{\texttt{PocketTransformer} (Prefix-LM Generative):} Uses bidirectional attention over the SMS prefix and causal attention over the JSON (or compact pipe-delimited) target with KV-cache decoding and byte-safe \texttt{max\_new\_tokens=256}.
+\end{itemize}
+Presets are strictly iso-parameterized within $\pm 1.5\%$ at 2M (2.00M--2.03M), 5M (5.00M--5.05M), and 15M (15.02M--15.04M) scales (Table~\ref{tab:presets}).
+
+\subsection{Tokenization, Zero-Shot Bank Augmentation, Muon, and Quantization}
+We compare a 260-token UTF-8 \texttt{ByteTokenizer} against a fast word-frequency-weighted 1,024-token \texttt{CompactBPETokenizer} with exact UTF-8 byte offsets. To solve zero-shot unseen banks, we fix glued \texttt{<BANK>BANK} span extraction (100.0\% span coverage) and apply dynamic per-epoch synthetic bank randomization (\texttt{--bank-aug-prob 0.35}), replacing labeled bank mentions with fictional bank names/codes (zero overlap with real banks) and routing \texttt{bank\_head} to \texttt{OTHER} so pointer heads learn syntactic context. Models are trained with a hybrid \texttt{Muon + AdamW} optimizer \citep{jordan2024muon}, excluding embeddings, heads, routers, LoRA, mHC, and AttnRes parameters ($\min(\text{shape}) < 32$) from Muon. Finalists are exported via \texttt{dynamo=True} ONNX and quantized with dynamic INT8 \texttt{MatMul} quantization.
+
+\section{Experimental Results}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Headline comparison against locked \texttt{MNN-Pocket-0.3B} baseline across real-inbox blind \texttt{gold\_test} ($n=162$), \texttt{public\_bench} ($n=300$), blind \texttt{test\_unseen\_tpl} ($n=1{,}688$), and physical Pixel 8 ARM64 hardware.}
+\label{tab:headline}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Model & Params & Disk (MB) & \texttt{gold\_test} & \texttt{DROP} FP & \texttt{public\_bench} & \texttt{test\_unseen} & Pixel 8 p50 (RSS) \\
+\midrule
+\texttt{MNN-Pocket-0.3B} (int4) & 300.0M & 170.00 & 91.40\% & 0/88 & 91.70\% & --- & 647.0\,ms (490\,MB) \\
+\midrule
+\texttt{full\_ext5m\_bpe1024} (INT8) & 5.22M & 6.11 & \textbf{97.53\%} & \textbf{0/88} & \textbf{96.00\%} & 96.21\% & 5.14\,ms (41.5\,MB) \\
+\texttt{full\_ext2m\_bpe1024} (INT8) & 2.18M & \textbf{2.98} & \textbf{97.53\%} & \textbf{0/88} & 95.67\% & \textbf{98.05\%} & \textbf{2.69\,ms (33.9\,MB)} \\
+\texttt{v2\_ext5m\_bankaug} (INT8)$^\dagger$ & 5.22M & 6.11 & \textbf{97.53\%} & \textbf{0/88} & 95.33\% & 96.03\% & --- \\
+\texttt{full\_ext5m\_bitnet} (1.58b) & 5.24M & $\sim$1.25$^*$ & 94.44\% & \textbf{0/88} & \textbf{96.00\%} & 95.91\% & 36.3\,ms$^\ddagger$ (---) \\
+\texttt{v2\_ext2m\_bankaug} (INT8)$^\dagger$ & 2.18M & 2.98 & 95.06\% & 2/88 & \textbf{96.00\%} & 97.99\% & --- \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+{\footnotesize $^\dagger$Trained on \texttt{train\_research} with \texttt{KOTAK} and \texttt{RBL} completely held out. $^*$Estimated ternary footprint. $^\ddagger$4-thread x86 eager PyTorch QAT.}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\input{figures/fig1_pareto_frontier.tex}
+\caption{On-device Pareto frontier comparing median latency (log scale), exact match accuracy, and disk footprint against \texttt{MNN-Pocket-0.3B}.}
+\label{fig:pareto}
+\end{figure}
+
+\subsection{Real-Inbox Blind Gold Test and Pixel 8 ARM64 Deployment}
+Table~\ref{tab:headline} and Figure~\ref{fig:pareto} summarize our primary findings. On the local real-inbox blind \texttt{gold\_test} ($n=162$), both \texttt{full\_ext5m\_bpe1024} and \texttt{full\_ext2m\_bpe1024} achieve \textbf{97.53\% exact match} (95\% CI $[95.06\%, 99.38\%]$, $0/88$ \texttt{DROP} FP), beating the 300M baseline (91.40\%) by \textbf{+6.13\%}. Notably, \texttt{v2\_ext5m\_bpe1024\_bankaug} also hits \textbf{97.53\%} ($0/88$ FP) despite having \texttt{KOTAK} and \texttt{RBL} completely removed from its training data. On physical Pixel 8 ARM64 hardware (ONNX Runtime 1.20.0 C API), dynamic INT8 quantization preserves FP32 accuracy bit-for-bit while running in \textbf{2.69\,ms} p50 (4T) / 3.19\,ms (1T) for 2.18M and \textbf{5.14\,ms} p50 (4T) / 6.40\,ms (1T) for 5.22M---up to \textbf{241$\times$ faster} and \textbf{14.4$\times$ lower peak RSS} than \texttt{MNN-Pocket-0.3B}.
+
+\subsection{Stage 1 & Stage 2: Iso-Parameter Families and Controlled Ablations}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Stage 1 iso-parameter architecture families (\texttt{train\_research}, ByteTokenizer, Muon) on \texttt{val\_id} ($n=711$) and \texttt{val\_unseen\_tpl} ($n=1{,}638$).}
+\label{tab:stage1}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Model & Arch / Head & Params (Active) & FLOPs/SMS & \texttt{val\_id} & \texttt{val\_unseen} & DROP FP & CPU p50 \\
+\midrule
+\texttt{extractor\_5m} & dense / extractor & 5.03M (5.03M) & 1,273M & \textbf{99.72\%} & \textbf{93.83\%} & 11/557 & 18.5\,ms \\
+\texttt{extractor\_2m} & dense / extractor & 2.03M (2.03M) & 524M & 99.58\% & 92.80\% & 16/557 & \textbf{13.0\,ms} \\
+\texttt{looped\_extractor\_5m} & looped / extractor & 5.02M (5.02M) & 2,970M & 98.59\% & 92.19\% & 9/557 & 29.0\,ms \\
+\texttt{looped\_extractor\_2m} & looped / extractor & 2.01M (2.01M) & 1,304M & 98.73\% & 90.84\% & 24/557 & 21.6\,ms \\
+\midrule
+\texttt{dense\_5m} & dense / lm & 5.02M (5.02M) & 2,041M & 97.61\% & 89.01\% & 8/557 & 646.6\,ms \\
+\texttt{looped\_5m} & looped / lm & 5.00M (5.00M) & 4,796M & 97.89\% & 88.71\% & \textbf{3/557} & 903.4\,ms \\
+\texttt{relaxed\_recursive\_5m} & looped+LoRA / lm & 5.02M (4.96M) & 4,769M & 98.17\% & 87.06\% & 23/557 & 923.2\,ms \\
+\texttt{dense\_2m} & dense / lm & 2.03M (2.03M) & 845M & 74.54\% & 61.60\% & 27/557 & 434.3\,ms \\
+\texttt{moe\_5m} & moe / lm & 5.01M (2.10M) & 919M & 70.60\% & 60.56\% & 20/557 & 807.4\,ms \\
+\texttt{looped\_moe\_5m} & looped\_moe / lm & 5.05M (2.91M) & 2,871M & 69.90\% & 60.38\% & \textbf{2/557} & 1,374.1\,ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Stage 2 ablations on \texttt{val\_unseen\_tpl} ($n=1{,}638$) and 3-seed statistical confidence intervals ($\text{seed}\in\{0,1,2\}$).}
+\label{tab:stage2}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Variant & \texttt{val\_unseen} (s0) & 3-Seed Mean $\pm$ SD & Blind \texttt{test\_unseen} (3s) & DROP FP (val) \\
+\midrule
+\texttt{extractor\_5m\_bpe1024} (Muon) & 93.59\% & \textbf{94.10\% $\pm$ 0.64\%} & \textbf{96.41\% $\pm$ 1.00\%} & \textbf{0/557} \\
+\texttt{extractor\_2m\_bpe1024} (Muon) & 93.65\% & \textbf{94.30\% $\pm$ 1.13\%} & 95.20\% $\pm$ 0.80\% & 0/557 \\
+\texttt{extractor\_5m\_byte} (Muon) & 93.83\% & 93.30\% $\pm$ 0.46\% & 94.83\% $\pm$ 1.32\% & 11/557 \\
+\texttt{extractor\_5m\_byte} (AdamW) & 91.58\% & 91.82\% $\pm$ 0.27\% & --- & 14/557 \\
+\texttt{dense\_5m\_bpe1024} LM (Muon) & 91.51\% & 90.48\% $\pm$ 1.49\% & 92.81\% $\pm$ 0.23\% & 5/557 \\
+\midrule
+\texttt{+ BPE-1024 + bank\_aug 0.35} & \textbf{95.48\%} & --- & 96.03\% (s0) & \textbf{0/557} \\
+\texttt{+ AttnRes} (byte / BPE-1024) & 93.16\% / 93.83\% & --- & 95.73\% (BPE) & 10 / 13 \\
+\texttt{+ DiffAttn} (RoPE-fixed) & 92.00\% & --- & --- & 22/557 \\
+\texttt{+ GatedV} (bounded sigmoid) & 91.88\% & --- & --- & 16/557 \\
+\texttt{+ mHC} (dynamic Sinkhorn) & 91.70\% & --- & --- & \textbf{4/557} \\
+\texttt{+ BitNet b1.58} (byte QAT) & 90.05\% & --- & 92.30\% (s0) & 18/557 \\
+\texttt{extractor\_15m\_byte} & 92.25\% & --- & --- & 10/557 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\input{figures/fig2_ablations.tex}
+\caption{Controlled Stage 1 and Stage 2 ablation results on \texttt{val\_unseen\_tpl} ($n=1{,}638$) with 95\% bootstrap confidence intervals.}
+\label{fig:ablations}
+\end{figure}
+
+Tables~\ref{tab:stage1}--\ref{tab:stage2} and Figure~\ref{fig:ablations} establish several clear architectural findings:
+\begin{enumerate}
+  \item \textbf{1-Pass Extraction Dominates Generative Decoding:} Across 3 seeds at 5.2M (BPE-1024, Muon), \texttt{PocketExtractor} beats Prefix-LM \texttt{PocketTransformer} by $+3.62\%$ on \texttt{val\_unseen\_tpl} and $+3.60\%$ on blind \texttt{test\_unseen\_tpl}, while cutting eager CPU latency by $15\times$--$35\times$.
+  \item \textbf{Compact BPE-1024 and Muon Are Clear Wins:} Replacing raw bytes with BPE-1024 halves FLOPs ($1{,}273\text{M}\to 680\text{M}$), lifts 3-seed \texttt{test\_unseen\_tpl} by $+1.58\%$, and eliminates all \texttt{val\_unseen\_tpl} \texttt{DROP} FPs ($31/1{,}671 \to 0/1{,}671$ across 3 seeds). \texttt{Muon} beats \texttt{AdamW} by $+1.48\%$ across 3 non-overlapping seeds.
+  \item \textbf{Complex Micro-Modules Underperform Clean PreNorm at 13.5k Rows:} \texttt{AttnRes}, \texttt{DiffAttn}, \texttt{GatedV}, \texttt{mHC}, and \texttt{MoD} ($89.68\%$ at early-stopped ep 7) all trail the clean PreNorm \texttt{PocketExtractor} baseline on exact match, though \texttt{mHC} cuts byte-level \texttt{DROP} FP $2.75\times$ ($11\to 4/557$). Similarly, 8-expert \texttt{MoE} suffers update dilution in low-data scratch training ($\sim$3 effective epochs per expert in 12 epochs).
+\end{enumerate}
+
+\subsection{Zero-Shot Unseen Banks and Pretrained Encoder Controls}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Zero-shot unseen-bank (\texttt{test\_holdout\_bank}, \texttt{KOTAK,RBL}, $n=1{,}710$) and pretrained encoder controls trained on \texttt{train\_research}.}
+\label{tab:banks}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Model & Params (Emb \%) & Pretrained & \texttt{bank\_aug} & \texttt{val\_unseen} & \texttt{test\_unseen} & \texttt{test\_holdout\_bank} \\
+\midrule
+\texttt{BERT-Tiny} (30k WP) & 4.39M (90.5\%) & Yes & 0.00 & 94.08\% & 96.21\% & 0.00\% \\
+\texttt{BERT-Tiny} (30k WP) & 4.39M (90.5\%) & Yes & 0.35 & 94.69\% & 96.21\% & 85.38\% \\
+\texttt{ELECTRA-Small} (30k WP) & 13.49M (29.7\%) & Yes & 0.00 & 94.26\% & 97.04\% & 0.00\% \\
+\texttt{ELECTRA-Small} (30k WP) & 13.49M (29.7\%) & Yes & 0.35 & \textbf{96.34\%} & 96.09\% & 99.42\% \\
+\midrule
+\texttt{PocketExtractor-2M} (BPE) & 2.18M (9.0\%) & Scratch & 0.35 & 96.15\% & \textbf{97.99\%} & 67.60\% \\
+\texttt{PocketExtractor-5M} (BPE) & 5.22M (5.0\%) & Scratch & 0.35 & 95.48\% & 96.03\% & \textbf{99.82\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\input{figures/fig3_unseen_banks.tex}
+\caption{Zero-shot unseen-bank accuracy (a) and embedding vs.\ backbone parameter share (b).}
+\label{fig:banks}
+\end{figure}
+
+As shown in Table~\ref{tab:banks} and Figure~\ref{fig:banks}, \textbf{both scratch and pretrained encoders fail completely (0.00\%)} on held-out \texttt{KOTAK}/\texttt{RBL} banks without augmentation. Enabling \texttt{--bank-aug-prob 0.35} lifts scratch \texttt{PocketExtractor-5M} to \textbf{99.82\%} (preserved identically at 99.82\% in 6.11\,MB INT8 ONNX), outperforming pretrained \texttt{BERT-Tiny} by \textbf{+14.44\%} and matching 2.6$\times$ larger pretrained \texttt{ELECTRA-Small} (99.42\%). Because \texttt{BERT-Tiny} spends 90.5\% of its 4.39M parameters on a 30,522-token WordPiece table, only $\sim$0.42M remain for its 2-layer transformer, whereas \texttt{PocketExtractor-5M} allocates 95.0\% of its weights to representation layers.
+
+\subsection{Stage 3: Test-Time Loop Extrapolation ($T=2\dots 12$)}
+
+\begin{figure}[t]
+\centering
+\input{figures/fig4_test_time_loops.tex}
+\caption{Stage 3 test-time loop scaling ($T=2\dots 12$) on \texttt{val\_unseen\_tpl} ($n=1{,}638$): exact match stability (left) and monotonic \texttt{DROP} false-positive reduction (right).}
+\label{fig:loops}
+\end{figure}
+
+Trained with stochastic loop jitter ($T\sim\mathcal{U}\{2..6\}$) and clamped loop embeddings, looped models extrapolate cleanly up to $T=12$ ($3\times$ nominal depth) without collapse (Figure~\ref{fig:loops}). Deeper test-time loops monotonically reduce \texttt{DROP} false positives ($10 \to 7/557$ for \texttt{looped\_extractor\_5m}; $3 \to 2/557$ for \texttt{looped\_5m} LM), while deep supervision enables $T=2$ LM (89.26\%) to outperform $T=4$ (88.71\%) and \texttt{dense\_5m} (89.01\%) at half compute, rendering \texttt{LoopCD} neutral ($-0.07\%$).
+
+\section{Discussion and Deployment Trade-offs}
+\paragraph{2M vs.\ 5M Capacity Sweet Spot.} While \texttt{PocketExtractor-2M} matches or edges out 5M on seen-bank templates (98.05\% vs.\ 96.21\% on \texttt{test\_unseen\_tpl}; 97.53\% on \texttt{gold\_test}), 5M is decisively stronger on zero-shot unseen banks (99.82\% vs.\ 67.60\% on \texttt{test\_holdout\_bank}; 97.53\% vs.\ 95.06\% on \texttt{v2} \texttt{gold\_test}). We also observe mild seed/augmentation variance when combining \texttt{bank\_aug=0.35} with the all-banks \texttt{splits\_full} pool (\texttt{full\_v2\_ext5m}: 93.33\% on \texttt{public\_bench} vs.\ 95.33\% for \texttt{v2\_ext5m} on \texttt{train\_research}), making \texttt{v2\_ext5m\_bpe1024\_bankaug} (97.53\% \texttt{gold\_test}, 99.82\% unseen banks, 96.03\% \texttt{test\_unseen\_tpl}) the strongest all-around 5M candidate.
+\paragraph{Why Teacher KD Was Unnecessary.} Although our codebase supports teacher knowledge distillation from the 0.3B model, the 97.53\% real-inbox blind \texttt{gold\_test} result demonstrates that scratch 1-pass extractors already close the sim-to-real gap and exceed the 0.3B teacher by $+6.13\%$.
+
+\section{Limitations, Privacy, and Conclusion}
+\paragraph{Limitations.} BitNet b1.58 QAT models were evaluated in eager PyTorch rather than packed 1.58-bit ARM64 kernels; Pixel 8 hardware timings were measured on the v1 INT8 ONNX checkpoints (identical graph architecture and size to v2); and optional ablations (\texttt{--mtp-heads 2}, \texttt{looped\_2m}, \texttt{dense\_15m}, \texttt{looped\_moe\_15m}, and teacher KD) remain unrun in \texttt{results.jsonl}.
+\paragraph{Privacy and Ethics.} No private SMS bodies or personal identifiers appear anywhere in the public repository, training splits, or figures; the local \texttt{gold\_test} evaluator emits aggregate statistics only.
+\paragraph{Conclusion.} Task-matched 1-pass bidirectional extraction with domain-compact BPE-1024 tokenization, Muon optimization, and synthetic bank randomization enables 2M--5M parameter transformers to outperform a 300M-parameter mobile LLM by $+6.13\%$ on real-inbox SMS while running up to $241\times$ faster in under 42\,MB RAM on a Pixel 8.
+
+\appendix
+\section{Iso-Parameter Presets and Software Audit}
+Table~\ref{tab:presets} lists all 14 verified presets in \texttt{research/arch/config.py}. A pre-flight audit resolved seven critical bugs---including byte-level 96-token truncation, RoPE phase corruption in \texttt{DifferentialAttention}, zeroed \texttt{loop\_embed} gradients in \texttt{AttnRes}, sign-destroying \texttt{GatedV}, future leakage in \texttt{MoD}, padding hijack in \texttt{MoE}, and negative \texttt{non\_core} accounting---all locked by a 13/13 regression test suite in \texttt{research/tests/test\_arch.py}.
+
+\begin{table}[h]
+\centering
+\scriptsize
+\caption{Verified iso-parameter presets (ByteTokenizer, $P=108$, $G=70$ LM / $G=0$ Extractor).}
+\label{tab:presets}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Preset & Arch / Head & Total Params & Active Params & Est.\ Int4 (MB) & FLOPs / SMS \\
+\midrule
+\texttt{dense\_2m} / \texttt{looped\_2m} & dense / looped (lm) & 2.03M / 2.00M & 2.03M / 2.00M & 1.06 / 1.05 & 803.2M / 1,865.7M \\
+\texttt{extractor\_2m} / \texttt{looped\_ext\_2m} & dense / looped (ext) & 2.03M / 2.01M & 2.03M / 2.01M & 1.07 / 1.05 & 482.0M / 1,120.3M \\
+\texttt{dense\_5m} / \texttt{looped\_5m} & dense / looped (lm) & 5.02M / 5.00M & 5.02M / 5.00M & 2.63 / 2.62 & 1,941.0M / 4,546.3M \\
+\texttt{relaxed\_recursive\_5m} & looped+LoRA (lm) & 5.02M & 4.96M & 2.64 & 4,520.8M \\
+\texttt{moe\_5m} / \texttt{looped\_moe\_5m} & moe / looped\_moe (lm) & 5.01M / 5.05M & 2.10M / 2.91M & 2.63 / 2.65 & 831.1M / 2,733.0M \\
+\texttt{bitnet\_looped\_5m} & looped BitNet (lm) & 5.01M & 5.01M & 2.63 ($\sim$1.2 ternary) & 4,556.5M \\
+\texttt{extractor\_5m} / \texttt{looped\_ext\_5m} & dense / looped (ext) & 5.03M / 5.02M & 5.03M / 5.02M & 2.64 / 2.63 & 1,167.5M / 2,741.8M \\
+\texttt{dense\_15m} / \texttt{looped\_moe\_15m} & dense / looped\_moe (lm) & 15.04M / 15.02M & 15.04M / 7.84M & 7.89 / 7.88 & 5,651.7M / 10,944.9M \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\bibliographystyle{plainnat}
+\bibliography{../papers/bibliography,extra_refs}
+
+\end{document}
