@@ -370,3 +370,26 @@ def test_bank_span_glued_and_synthetic_bank_augmentation():
     assert clean_extracted_bank("RBL Bank.") == "RBL"
     assert clean_extracted_bank("State Bank of India") == "SBI"
     assert clean_extracted_bank("Zorva") == "ZORVA"
+
+
+if __name__ == "__main__":
+    import inspect
+    import tempfile
+    from pathlib import Path
+
+    _tests = [
+        (name, fn)
+        for name, fn in list(globals().items())
+        if name.startswith("test_") and callable(fn)
+    ]
+    with tempfile.TemporaryDirectory() as _td:
+        for _name, _fn in _tests:
+            _params = inspect.signature(_fn).parameters
+            if "tmp_path" in _params:
+                _p = Path(_td) / _name
+                _p.mkdir(parents=True, exist_ok=True)
+                _fn(_p)
+            else:
+                _fn()
+            print(f"PASS: {_name}")
+    print(f"All {len(_tests)}/{len(_tests)} tests passed.")
