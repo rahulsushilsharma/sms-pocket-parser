@@ -30,7 +30,7 @@ object FallbackJson {
             amount = amount, direction = direction, kind = kind,
             last4 = o.str("last4")?.filter(Char::isDigit)?.takeLast(4)?.takeIf { it.length == 4 },
             accountType = null, cardType = null,
-            bank = o.str("bank")?.uppercase()?.trim()?.takeIf { it.isNotEmpty() },
+            bank = o.str("bank")?.uppercase()?.replace("BANK", "")?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.takeIf { it.isNotEmpty() },
             merchant = o.str("merchant")?.let { m -> if (body != null && m.isNotBlank()) snap(m, body) else m }
                 ?.let(Parser::normalizeMerchant)?.takeIf { it.isNotEmpty() },
             balance = null, ref = null, confidence = CONFIDENCE,

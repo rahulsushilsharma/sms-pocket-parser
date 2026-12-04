@@ -48,6 +48,8 @@ def norm(p):
 
 def snap(merchant, body):
     """Model re-spells merchants ('airteel'); replace with the closest word span actually in the SMS."""
+    if "@" in merchant and merchant.lower() in body.lower():  # verbatim VPA: snapping would widen it to 'UPI-x@bank'
+        return merchant
     toks = re.findall(r"[\w@.\-*]+", body)
     best, score = merchant, 0.0
     for i in range(len(toks)):
@@ -132,7 +134,7 @@ tok.save_pretrained("/content/sms-pocket-merged")
 # %% int4 check on masked test, then download
 import MNN.llm as mllm
 llm = mllm.create("/content/sms-pocket-mnn/config.json"); llm.load()
-llm.set_config({"sampler_type": "greedy", "max_new_tokens": 160})
+llm.set_config({"sampler_type": "greedy", "max_new_tokens": 96})
 ok = 0
 for r in test:
     llm.reset()

@@ -59,9 +59,10 @@ def payee(rnd, like):
 def fill(rnd, body, merchant, names):
     """One synthetic copy of a masked body. Placeholders first so later regexes never touch inserted text."""
     slots, out = [], body
+    base = max((ord(c) for c in body if 0xE000 <= ord(c) <= 0xF8FF), default=0xDFFF) + 1
 
     def put(val):
-        slots.append(val); return chr(0xE000 + len(slots) - 1)  # one private-use char: no later regex can match inside it
+        slots.append(val); return chr(base + len(slots) - 1)  # one private-use char: no later regex can match inside it
 
     # a UPI-handle merchant stays a handle: VPA.sub below refills it; a name swap here taught "VPA <shop>"
     if merchant and "@" not in merchant and (rx := span_regex(merchant)):
@@ -74,7 +75,9 @@ def fill(rnd, body, merchant, names):
     out = TIME.sub(lambda m: put(":".join(f"{rnd.randint(0, 23 if i == 0 else 59):02d}" for i in range(m.group(0).count(":") + 1))), out)
     same = {}
     out = DIGITS.sub(lambda m: put(same.setdefault(m.group(0), fake_digits(rnd, m.group(0)))), out)
-    return re.sub("[\ue000-\uf8ff]", lambda m: slots[ord(m.group(0)) - 0xE000], out)
+    if not slots:
+        return out
+    return re.sub(f"[{chr(base)}-{chr(base + len(slots) - 1)}]", lambda m: slots[ord(m.group(0)) - base], out)
 
 
 def block_regex(path):
@@ -131,12 +134,15 @@ def main():
     rnd, rows, sources = random.Random(23), {}, set()
     for tpl, srcs in by_tpl.items():
         k = K.get(srcs[0]["kind"], K_DEFAULT)
+        added = 0
         for i in range(k * 3):  # extra tries: duplicates collapse
-            if sum(1 for r in rows.values() if r["tpl"] == tpl) >= k: break
+            if added >= k: break
             s = srcs[i % len(srcs)]
             sources.add(s["body"])
             b = fill(rnd, s["body"], s.get("merchant") if s["kind"] != "DROP" else None, names)
-            rows.setdefault(b, {"body": b, "kind": s["kind"], "tpl": tpl, "sender": s.get("sender", "VM-BANKAL")})
+            if b not in rows:
+                rows[b] = {"body": b, "kind": s["kind"], "tpl": tpl, "sender": s.get("sender", "VM-BANKAL")}
+                added += 1
     # self-checks: no gold-test format, no masked source copied through unchanged when it held a value
     assert not any(r["tpl"] in test_tpl for r in rows.values())
     copied = sum(b in sources and re.search(r"\d{3}", b) is not None for b in rows)  # 3+: what mask.py treats as private

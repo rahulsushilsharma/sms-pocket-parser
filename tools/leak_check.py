@@ -6,7 +6,7 @@ Fails (exit 1) if:
 - a finee/synth row holds a 60-char window of a real SMS (masked.jsonl, gold.jsonl);
 - a resynth row holds a real value: mask_map digits (6+) / VPAs / names, or a real engine merchant that is not a
   public brand. Resynth rows keep real wording by design, so the 60-char test does not apply to them.
-Writes out/resynth_review.txt: capitalised words found in only one resynth format and nowhere in finee/synth,
+Writes out/resynth_review.txt: rare words found in only one resynth format and nowhere in finee/synth,
 for a human to skim for unlisted names. Prints counts only, never real text.
 """
 import argparse
@@ -58,7 +58,8 @@ def main():
         rtext = "\n".join(rtrain)
         m = json.load(open("out/mask_map.json", encoding="utf-8"))
         src = "\n".join(norm(b) for b in bodies("out/masked.jsonl"))
-        hits["digits"] = sum(k in rtext and k in src for k in m["digits"] if len(k) >= 6)  # in both = carried, else random collision
+        # 8+ digits never collide randomly; 6-7 digits require presence in masked.jsonl to avoid random-collision FPs
+        hits["digits"] = sum((k in rtext and (len(k) >= 8 or k in src)) for k in m["digits"] if len(k) >= 6)
         hits["vpas"] = sum(k.lower() in rtext for k in m["vpas"])
         hits["names"] = sum(word_in(k.lower(), rtext) for k in m["names"])
         block = block_regex("out/resynth_block.txt")
@@ -70,7 +71,7 @@ def main():
         merchants -= fake  # mask.py's own fake names, also written into masked_labels
         pubtext = "\n".join(norm(b) for b in pub)
         hits["merchants"] = sum(word_in(x, rtext) and not word_in(x, pubtext) for x in merchants)
-        # review list: rare capitalised words unique to resynth
+        # review list: rare words unique to a single resynth format
         seen = collections.defaultdict(set)
         for b in rtrain:
             for w in set(re.findall(r"[a-z]{3,}", b)):
@@ -78,6 +79,7 @@ def main():
         dic = {w.strip().lower() for w in open("/usr/share/dict/words", encoding="utf-8")} if os.path.exists("/usr/share/dict/words") else set()
         rare = sorted(w for w, fmts in seen.items() if len(fmts) == 1 and not word_in(w, pubtext)
                       and w not in dic and w.rstrip("s") not in dic)
+        os.makedirs("out", exist_ok=True)
         open("out/resynth_review.txt", "w", encoding="utf-8").write("\n".join(rare) + "\n")
         print(f"review list: {len(rare)} words -> out/resynth_review.txt")
 

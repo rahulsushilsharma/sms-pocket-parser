@@ -17,6 +17,7 @@ import sys
 import time
 
 INSTR = "Extract this bank SMS as JSON with kind, amount, direction, bank, last4, merchant."
+TRAINED = ["kind", "amount", "direction", "bank", "last4", "merchant"]
 FIELDS = ["kind", "amount", "direction", "bank", "last4", "accountType", "cardType", "merchant", "balance", "ref"]
 
 
@@ -116,22 +117,23 @@ def main():
     ap.add_argument("--model", required=True, help="MNN model dir (has config.json)")
     ap.add_argument("--gold", choices=["dev", "test", "all"])
     ap.add_argument("--set")
+    ap.add_argument("--all-fields", action="store_true", help="with --set, score all 10 fields instead of the 6 trained fields")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--show", type=int, default=20)
     a = ap.parse_args()
     if bool(a.gold) == bool(a.set):
         sys.exit("give exactly one of --gold or --set")
     if a.gold:
-        rows, fields = gold_rows(a.gold), ["kind", "amount", "direction", "bank", "last4", "merchant"]
+        rows, fields = gold_rows(a.gold), TRAINED
     else:
         rows = [(r["body"], r["label"]) for r in map(json.loads, open(a.set, encoding="utf-8"))]
-        fields = FIELDS
+        fields = FIELDS if a.all_fields else TRAINED
     rows = rows[:a.limit] if a.limit else rows
 
     import MNN.llm as mllm  # only the laptop path needs MNN
     llm = mllm.create(f"{a.model}/config.json")
     llm.load()
-    llm.set_config({"sampler_type": "greedy", "max_new_tokens": 160})
+    llm.set_config({"sampler_type": "greedy", "max_new_tokens": 96})
     pairs, t0 = [], time.time()
     for body, want in rows:
         llm.reset()

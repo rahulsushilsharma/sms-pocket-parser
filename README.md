@@ -34,8 +34,9 @@ python3 tools/ft_eval.py --model DIR --set bench/public_bench.jsonl
 ```
 
 The released model also trained on about 6k extra rows: real SMS formats from one inbox, re-filled with fabricated
-amounts, accounts, names and merchants. That generator and its inputs stay private, so a rebuild from this repo gives a
-close but not identical model. `finee.py` needs labels from a rule-based parser; the one used is not in this repo.
+amounts, accounts, names and merchants. Its inputs stay private (`tools/resynth.py` is included for the method), so a
+rebuild from this repo gives a close but not identical model. `finee.py` needs labels from a rule-based parser; the one
+used is not in this repo.
 
 ## Android
 

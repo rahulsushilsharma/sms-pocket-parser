@@ -82,7 +82,7 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("make")
-    m.add_argument("--train", default="out/ft_public/train_v2vol.jsonl")
+    m.add_argument("--train", default="out/ft_public/train.jsonl")
     m.add_argument("--public", nargs="*", default=["out/finee.jsonl", "out/synth.jsonl"])
     s = sub.add_parser("score")
     s.add_argument("set")

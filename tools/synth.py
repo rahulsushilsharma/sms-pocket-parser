@@ -130,7 +130,7 @@ def main():
     a = ap.parse_args()
 
     if a.check:
-        truth = {json.loads(l)["body"]: (json.loads(l)["label"], json.loads(l)["tpl"]) for l in open(a.out, encoding="utf-8")}
+        truth = {r["body"]: (r["label"], r["tpl"]) for r in map(json.loads, open(a.out, encoding="utf-8"))}
         agree, total, field_bad = collections.Counter(), collections.Counter(), collections.Counter()
         for l in open(a.check, encoding="utf-8"):
             j = json.loads(l)
@@ -139,7 +139,7 @@ def main():
             if j["kind"] == lab["kind"]:
                 agree[tpl] += 1
                 for f in ["amount", "direction", "bank", "last4"] if lab["kind"] != "DROP" else []:
-                    ok = float(j[f]) == float(lab[f]) if f == "amount" else j.get(f) == lab[f]
+                    ok = (j.get(f) is not None and float(j[f]) == float(lab[f])) if f == "amount" else j.get(f) == lab[f]
                     field_bad[f] += not ok
         for i, t in enumerate(TEMPLATES):
             print(f"{i:2} {t[0]:12} engine agrees {agree[i]:3}/{total[i]:3}  {t[4][:70]}")
