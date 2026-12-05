@@ -1,0 +1,119 @@
+{
+  "split": "gold_test",
+  "n": 162,
+  "drop_total": 88,
+  "evaluator": "research/scripts/eval_private_gold.py",
+  "privacy_note": "Aggregate metrics only; evaluated locally on private hand-verified SMS test split; zero SMS text or local paths included.",
+  "baseline": {
+    "model": "MNN-Pocket-0.3B (LoRA r16, merged, int4 block-64)",
+    "params": 300000000,
+    "disk_mb": 170.0,
+    "pixel8_p50_ms": 647.0,
+    "pixel8_peak_rss_mb": 490.0,
+    "exact": 0.914,
+    "kind": 0.98,
+    "drop_fp": 0,
+    "drop_total": 88
+  },
+  "models": [
+    {
+      "model": "full_ext5m_bpe1024",
+      "params": 5218816,
+      "disk_mb": 6.11,
+      "quantization": "int8_onnx",
+      "train_split": "splits_full (all banks, 15,934 rows)",
+      "pixel8_p50_ms_4t": 5.138,
+      "pixel8_peak_rss_mb": 41.5,
+      "exact": 0.9753,
+      "exact_ci95": [0.9506, 0.9938],
+      "drop_fp": 0,
+      "drop_total": 88,
+      "fields": {
+        "kind": 0.9815,
+        "amount": 0.9938,
+        "direction": 0.9938,
+        "bank": 0.9877,
+        "last4": 0.9938,
+        "merchant": 0.9877
+      }
+    },
+    {
+      "model": "full_ext2m_bpe1024",
+      "params": 2178304,
+      "disk_mb": 2.98,
+      "quantization": "int8_onnx",
+      "train_split": "splits_full (all banks, 15,934 rows)",
+      "pixel8_p50_ms_4t": 2.685,
+      "pixel8_peak_rss_mb": 33.94,
+      "exact": 0.9753,
+      "exact_ci95": [0.9506, 0.9938],
+      "drop_fp": 0,
+      "drop_total": 88,
+      "fields": {
+        "kind": 0.9753,
+        "amount": 0.9877,
+        "direction": 0.9877,
+        "bank": 0.9877,
+        "last4": 0.9877,
+        "merchant": 0.9877
+      }
+    },
+    {
+      "model": "v2_ext5m_bpe1024_bankaug",
+      "params": 5218816,
+      "disk_mb": 6.11,
+      "quantization": "int8_onnx",
+      "train_split": "train_research (KOTAK & RBL held out, 13,513 rows, bank_aug=0.35)",
+      "exact": 0.9753,
+      "exact_ci95": [0.9506, 0.9938],
+      "drop_fp": 0,
+      "drop_total": 88,
+      "fields": {
+        "kind": 0.9815,
+        "amount": 0.9938,
+        "direction": 0.9938,
+        "bank": 0.9938,
+        "last4": 0.9938,
+        "merchant": 0.9877
+      }
+    },
+    {
+      "model": "full_ext5m_bitnet_bpe1024",
+      "params": 5239296,
+      "disk_mb": 1.25,
+      "quantization": "bitnet_1p58_qat_est",
+      "train_split": "splits_full (all banks, 15,934 rows)",
+      "exact": 0.9444,
+      "exact_ci95": [0.9074, 0.9753],
+      "drop_fp": 0,
+      "drop_total": 88,
+      "fields": {
+        "kind": 0.9691,
+        "amount": 0.9753,
+        "direction": 0.9877,
+        "bank": 0.9877,
+        "last4": 0.9753,
+        "merchant": 0.9691
+      }
+    },
+    {
+      "model": "v2_ext2m_bpe1024_bankaug",
+      "params": 2178304,
+      "disk_mb": 2.98,
+      "quantization": "int8_onnx",
+      "train_split": "train_research (KOTAK & RBL held out, 13,513 rows, bank_aug=0.35)",
+      "exact": 0.9506,
+      "exact_ci95": [0.9198, 0.9815],
+      "drop_fp": 2,
+      "drop_total": 88,
+      "fields": {
+        "kind": 0.9506,
+        "amount": 0.9753,
+        "direction": 0.963,
+        "bank": 0.9753,
+        "last4": 0.9753,
+        "merchant": 0.9877
+      }
+    }
+  ]
+}

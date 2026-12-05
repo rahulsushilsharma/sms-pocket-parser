@@ -1,0 +1,59 @@
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  width=0.52\linewidth,
+  height=5.8cm,
+  ymin=0, ymax=108,
+  bar width=11pt,
+  ylabel={Holdout-Bank Exact Match (\%)},
+  symbolic x coords={Ext-5M, ELECTRA-S, BERT-Tiny, Ext-2M},
+  xtick=data,
+  xticklabel style={font=\scriptsize},
+  ymajorgrids=true,
+  grid style={dashed, gray!25},
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=2, font=\scriptsize},
+]
+\addplot[fill=gray!60] coordinates {
+  (Ext-5M, 0.00)
+  (ELECTRA-S, 0.00)
+  (BERT-Tiny, 0.00)
+  (Ext-2M, 0.00)
+};
+\addplot[fill=teal] coordinates {
+  (Ext-5M, 99.82)
+  (ELECTRA-S, 99.42)
+  (BERT-Tiny, 85.38)
+  (Ext-2M, 67.60)
+};
+\legend{No \texttt{bank\_aug}, \texttt{bank\_aug}=0.35}
+\end{axis}
+\end{tikzpicture}%
+\hfill
+\begin{tikzpicture}
+\begin{axis}[
+  xbar stacked,
+  width=0.45\linewidth,
+  height=5.8cm,
+  xmin=0, xmax=100,
+  bar width=12pt,
+  xlabel={Parameter Share (\%)},
+  symbolic y coords={Ext-2M, BERT-Tiny, ELECTRA-S, Ext-5M},
+  ytick=data,
+  yticklabel style={font=\scriptsize},
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=2, font=\scriptsize},
+]
+\addplot[fill=orange!80] coordinates {
+  (5.0, Ext-5M)
+  (29.7, ELECTRA-S)
+  (90.5, BERT-Tiny)
+  (9.0, Ext-2M)
+};
+\addplot[fill=blue!75!black] coordinates {
+  (95.0, Ext-5M)
+  (70.3, ELECTRA-S)
+  (9.5, BERT-Tiny)
+  (91.0, Ext-2M)
+};
+\legend{Embeddings, Backbone+Heads}
+\end{axis}
+\end{tikzpicture}

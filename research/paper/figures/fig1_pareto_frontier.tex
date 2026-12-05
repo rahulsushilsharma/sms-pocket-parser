@@ -1,0 +1,48 @@
+\begin{tikzpicture}
+\begin{axis}[
+  width=\linewidth,
+  height=6.6cm,
+  xmode=log,
+  xmin=1.8, xmax=1100,
+  ymin=88, ymax=99.5,
+  xtick={2, 5, 10, 20, 50, 100, 200, 500, 1000},
+  xticklabels={2, 5, 10, 20, 50, 100, 200, 500, 1000},
+  xlabel={Median Inference Latency per SMS (ms, log scale)},
+  ylabel={Exact Match Accuracy (\%)},
+  grid=both,
+  grid style={dashed, gray!25},
+  legend style={at={(0.02,0.03)}, anchor=south west, font=\scriptsize, fill opacity=0.9},
+]
+\addplot[only marks, mark=*, mark size=6.5pt, color=gray!80!black] coordinates {
+  (647.0, 91.40)
+};
+\addlegendentry{MNN-Pocket-0.3B (170 MB int4, Pixel 8)}
+
+\addplot[only marks, mark=*, mark size=4.2pt, color=teal] coordinates {
+  (5.14, 97.53)
+};
+\addlegendentry{PocketExtractor-5M (6.11 MB INT8, Pixel 8)}
+
+\addplot[only marks, mark=*, mark size=3.4pt, color=blue!80!black] coordinates {
+  (2.69, 97.53)
+};
+\addlegendentry{PocketExtractor-2M (2.98 MB INT8, Pixel 8)}
+
+\addplot[only marks, mark=triangle*, mark size=3.5pt, color=orange!85!black] coordinates {
+  (36.3, 94.44)
+};
+\addlegendentry{PocketExtractor-5M BitNet ($\sim$1.25 MB est.)}
+
+\addplot[only marks, mark=square*, mark size=3.2pt, color=red!75!black] coordinates {
+  (201.1, 91.51)
+};
+\addlegendentry{Dense-5M LM (BPE-1024, val\_unseen\_tpl)}
+
+\addplot[only marks, mark=diamond*, mark size=4.0pt, color=violet] coordinates {
+  (22.8, 96.52)
+};
+\addlegendentry{ELECTRA-Small (13.5M, val\_unseen\_tpl)}
+
+\draw[dashed, gray] (axis cs:1.8, 91.40) -- (axis cs:1100, 91.40);
+\end{axis}
+\end{tikzpicture}
