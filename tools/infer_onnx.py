@@ -27,10 +27,10 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+# Import the module directly: the research.arch package needs torch, this script must not.
+sys.path.append(str(ROOT / "research" / "arch"))
 
-from research.arch.tokenizer import load_tokenizer  # noqa: E402
+from tokenizer import load_tokenizer  # noqa: E402
 
 # Must stay in sync with android/PocketExtractorOnnx.kt and research/arch/config.py.
 KINDS = ["DROP", "SPEND", "INCOME", "REFUND", "CARD_PAYMENT", "TRANSFER"]
