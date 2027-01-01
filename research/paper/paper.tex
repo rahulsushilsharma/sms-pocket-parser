@@ -63,7 +63,7 @@ Both model families share a modern PreNorm backbone using RMSNorm, RoPE \citep{s
   \item \textbf{\texttt{PocketExtractor} (1-Pass Bidirectional):} Encodes the SMS in a single bidirectional pass ($L$ layers, or prelude $\to$ $T$-looped core $\to$ coda), then predicts \texttt{kind}, \texttt{direction}, and \texttt{bank} via mean-pooled classification heads, and extracts \texttt{amount}, \texttt{last4}, \texttt{merchant}, and fallback \texttt{bank\_span} via token-level start/end pointer heads.
   \item \textbf{\texttt{PocketTransformer} (Prefix-LM Generative):} Uses bidirectional attention over the SMS prefix and causal attention over the JSON (or compact pipe-delimited) target with KV-cache decoding and byte-safe \texttt{max\_new\_tokens=256}.
 \end{itemize}
-Presets are strictly iso-parameterized within $\pm 1.5\%$ at 2M (2.00M--2.03M), 5M (5.00M--5.05M), and 15M (15.02M--15.04M) scales (Table~\ref{tab:presets}). The fine-tuned \texttt{ELECTRA-Small} control uses the same pointer-head extraction interface, a 30,522-token pretrained WordPiece tokenizer, and the same training splits, augmentation, and exact-match checkpoint selection.
+Presets are strictly iso-parameterized within $\pm 1.5\%$ at 2M (2.00M--2.03M), 5M (5.00M--5.05M), and 15M (15.02M--15.04M) scales; Table~\ref{tab:stage1} lists the 2M and 5M parameter counts. The fine-tuned \texttt{ELECTRA-Small} control uses the same pointer-head extraction interface, a 30,522-token pretrained WordPiece tokenizer, and the same training splits, augmentation, and exact-match checkpoint selection.
 
 \subsection{Tokenization, Zero-Shot Bank Augmentation, Muon, and Quantization}
 We compare a 260-token UTF-8 \texttt{ByteTokenizer} against a fast word-frequency-weighted 1,024-token \texttt{CompactBPETokenizer} with exact UTF-8 byte offsets. To solve zero-shot unseen banks, we fix glued \texttt{<BANK>BANK} span extraction (100.0\% span coverage) and apply dynamic per-epoch synthetic bank randomization (\texttt{--bank-aug-prob 0.35}), replacing labeled bank mentions with fictional bank names/codes (zero overlap with real banks) and routing \texttt{bank\_head} to \texttt{OTHER} so pointer heads learn syntactic context. Models are trained with a hybrid \texttt{Muon + AdamW} optimizer \citep{jordan2024muon}, excluding embeddings, heads, routers, LoRA, mHC, and AttnRes parameters ($\min(\text{shape}) < 32$) from Muon. Finalists are exported via \texttt{dynamo=True} ONNX and quantized with dynamic INT8 \texttt{MatMul} quantization.
@@ -73,8 +73,9 @@ We compare a 260-token UTF-8 \texttt{ByteTokenizer} against a fast word-frequenc
 \begin{table}[t]
 \centering
 \small
-\caption{Headline comparison. \texttt{gold\_test} is a single-inbox real split ($n=162$, 88 \texttt{DROP}); \texttt{public\_bench} is $n=300$; \texttt{test\_unseen\_tpl} is $n=1{,}688$. \texttt{ELECTRA-Small} is a pretrained 13.49M accuracy rival and was not evaluated on the private split.}
+\caption{Headline comparison. \texttt{gold\_test} is a single-inbox real split ($n=162$, 88 \texttt{DROP}); \texttt{public\_bench} is $n=300$; \texttt{test\_unseen\_tpl} is $n=1{,}688$. \texttt{ELECTRA-Small} is a pretrained 13.49M accuracy rival and was not evaluated on the private split. \texttt{test\_unseen\_tpl} scores are FP32; the INT8 files score 95.97\% (\texttt{full\_ext5m}), 97.81\% (\texttt{full\_ext2m}), 96.03\% (\texttt{v2\_ext5m}), and 97.81\% (\texttt{v2\_ext2m}).}
 \label{tab:headline}
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
 Model & Params & Disk (MB) & \texttt{gold\_test} & \texttt{DROP} FP & \texttt{public\_bench} & \texttt{test\_unseen} & Pixel 8 p50 (RSS) \\
@@ -89,7 +90,7 @@ Model & Params & Disk (MB) & \texttt{gold\_test} & \texttt{DROP} FP & \texttt{pu
 \midrule
 \texttt{ELECTRA-Small} + bank\_aug$^\parallel$ & 13.49M & --- & --- & --- & \textbf{97.67\%} & \textbf{97.81\%} & 22.8\,ms$^\S$ (---) \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \vspace{2pt}
 {\footnotesize $^\dagger$Trained on \texttt{train\_research} with \texttt{KOTAK} and \texttt{RBL} completely held out. $^\P$INT8 score; FP32 is 95.33\% (one row of 300 differs). $^*$Estimated ternary footprint. $^\ddagger$4-thread x86 eager PyTorch QAT, not Pixel 8. $^\parallel$Pretrained 13.49M encoder; all-banks variant for \texttt{public\_bench}/\texttt{test\_unseen\_tpl}, \texttt{train\_research} variant for unseen-bank results. $^\S$x86 eager PyTorch, not Pixel 8.}
 \end{table}
@@ -139,6 +140,7 @@ Split ($n$) & Model & Exact & $\Delta$ vs.\ base & Discordant & McNemar $p$ & Pa
 \small
 \caption{Stage 1 iso-parameter architecture families (\texttt{train\_research}, ByteTokenizer, Muon) on \texttt{val\_id} ($n=711$) and \texttt{val\_unseen\_tpl} ($n=1{,}638$).}
 \label{tab:stage1}
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{@{}llrrrrrr@{}}
 \toprule
 Model & Arch / Head & Params (Active) & FLOPs/SMS & \texttt{val\_id} & \texttt{val\_unseen} & DROP FP & CPU p50 \\
@@ -155,7 +157,7 @@ Model & Arch / Head & Params (Active) & FLOPs/SMS & \texttt{val\_id} & \texttt{v
 \texttt{moe\_5m} & moe / lm & 5.01M (2.10M) & 919M & 70.60\% & 60.56\% & 20/557 & 807.4\,ms \\
 \texttt{looped\_moe\_5m} & looped\_moe / lm & 5.05M (2.91M) & 2,871M & 69.90\% & 60.38\% & \textbf{2/557} & 1,374.1\,ms \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \begin{table}[t]
@@ -163,6 +165,7 @@ Model & Arch / Head & Params (Active) & FLOPs/SMS & \texttt{val\_id} & \texttt{v
 \small
 \caption{Stage 2 ablations on \texttt{val\_unseen\_tpl} ($n=1{,}638$) and 3-seed statistical confidence intervals ($\text{seed}\in\{0,1,2\}$).}
 \label{tab:stage2}
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 Variant & \texttt{val\_unseen} (s0) & 3-Seed Mean $\pm$ SD & Held-out \texttt{test\_unseen} (3s) & DROP FP (val) \\
@@ -181,7 +184,7 @@ Variant & \texttt{val\_unseen} (s0) & 3-Seed Mean $\pm$ SD & Held-out \texttt{te
 \texttt{+ BitNet b1.58} (byte QAT) & 90.05\% & --- & 92.30\% (s0) & 18/557 \\
 \texttt{extractor\_15m\_byte} & 92.25\% & --- & --- & 10/557 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \begin{figure}[t]
@@ -205,6 +208,7 @@ Tables~\ref{tab:stage1}--\ref{tab:stage2} and Figure~\ref{fig:ablations} establi
 \small
 \caption{Zero-shot unseen-bank (\texttt{test\_holdout\_bank}, \texttt{KOTAK,RBL}, $n=1{,}710$) and pretrained encoder controls trained on \texttt{train\_research}. \texttt{ELECTRA-Small} additionally reaches 97.67\% on \texttt{public\_bench} and 97.81\% on \texttt{test\_unseen\_tpl} when trained on \texttt{splits\_full}.}
 \label{tab:banks}
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
 Model & Params (Emb \%) & Pretrained & \texttt{bank\_aug} & \texttt{val\_unseen} & \texttt{test\_unseen} & \texttt{test\_holdout\_bank} \\
@@ -217,7 +221,7 @@ Model & Params (Emb \%) & Pretrained & \texttt{bank\_aug} & \texttt{val\_unseen}
 \texttt{PocketExtractor-2M} (BPE) & 2.18M (9.0\%) & Scratch & 0.35 & 96.15\% & \textbf{97.99\%} & 67.60\% \\
 \texttt{PocketExtractor-5M} (BPE) & 5.22M (5.0\%) & Scratch & 0.35 & 95.48\% & 96.03\% & \textbf{99.82\%} \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \begin{figure}[t]
@@ -254,5 +258,5 @@ Trained with stochastic loop jitter ($T\sim\mathcal{U}\{2..6\}$) and clamped loo
 \paragraph{Conclusion.} Task-matched 1-pass bidirectional extraction with domain-compact BPE-1024 tokenization, Muon optimization, and synthetic bank randomization lets 2M--5M parameter scratch transformers exceed the deployed 300M mobile LLM by 6.1 points on a real-inbox test split while running up to $241\times$ faster in under 42\,MB RAM on a Pixel 8. Pretrained 13.49M \texttt{ELECTRA-Small} remains the accuracy leader on seen-bank and unseen-template data; our models' case rests on accuracy-per-byte and accuracy-per-millisecond for on-device deployment.
 
 \bibliographystyle{plainnat}
-\bibliography{extra_refs}
+\bibliography{../papers/bibliography,extra_refs}
 \end{document}

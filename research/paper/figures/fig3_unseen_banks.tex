@@ -1,7 +1,7 @@
 \begin{tikzpicture}
 \begin{axis}[
   ybar,
-  width=0.52\linewidth,
+  width=0.49\linewidth,
   height=5.8cm,
   ymin=0, ymax=108,
   bar width=11pt,
@@ -32,7 +32,7 @@
 \begin{tikzpicture}
 \begin{axis}[
   xbar stacked,
-  width=0.45\linewidth,
+  width=0.40\linewidth,
   height=5.8cm,
   xmin=0, xmax=100,
   bar width=12pt,
@@ -43,16 +43,16 @@
   legend style={at={(0.5,1.03)}, anchor=south, legend columns=2, font=\scriptsize},
 ]
 \addplot[fill=orange!80] coordinates {
-  (5.0, Ext-5M)
-  (29.7, ELECTRA-S)
-  (90.5, BERT-Tiny)
-  (9.0, Ext-2M)
+  (5.0,Ext-5M)
+  (29.7,ELECTRA-S)
+  (90.5,BERT-Tiny)
+  (9.0,Ext-2M)
 };
 \addplot[fill=blue!75!black] coordinates {
-  (95.0, Ext-5M)
-  (70.3, ELECTRA-S)
-  (9.5, BERT-Tiny)
-  (91.0, Ext-2M)
+  (95.0,Ext-5M)
+  (70.3,ELECTRA-S)
+  (9.5,BERT-Tiny)
+  (91.0,Ext-2M)
 };
 \legend{Embeddings, Backbone+Heads}
 \end{axis}

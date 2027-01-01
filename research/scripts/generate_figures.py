@@ -236,7 +236,7 @@ def make_fig1(baselines: dict, pixel8: dict, gold: dict, by_name: dict):
   ylabel={{Exact Match Accuracy (\%)}},
   grid=both,
   grid style={{dashed, gray!25}},
-  legend style={{at={{(0.02,0.03)}}, anchor=south west, font=\scriptsize, fill opacity=0.9}},
+  legend style={{at={{(0.5,-0.24)}}, anchor=north, legend columns=2, font=\scriptsize}},
 ]
 \addplot[only marks, mark=*, mark size=6.5pt, color=gray!80!black] coordinates {{
   ({pixel8["baseline_pixel8"]["p50_ms"]:.1f}, {gold["baseline"]["exact"]*100:.2f})
@@ -359,7 +359,7 @@ def make_fig2(by_name: dict):
         err_lo = val - lo
         coords.append(f"({val:.2f},{idx}) +- ({err_lo:.2f},{err_hi:.2f})")
         tex_lbl = label.replace("_", "\\_")
-        yticklabels.append(tex_lbl)
+        yticklabels.append("{" + tex_lbl + "}")  # braces: a comma in a label would shift every label after it
 
     tex = rf"""\begin{{tikzpicture}}
 \begin{{axis}}[
@@ -476,7 +476,7 @@ def make_fig3(by_name: dict):
     tex = rf"""\begin{{tikzpicture}}
 \begin{{axis}}[
   ybar,
-  width=0.52\linewidth,
+  width=0.49\linewidth,
   height=5.8cm,
   ymin=0, ymax=108,
   bar width=11pt,
@@ -507,7 +507,7 @@ def make_fig3(by_name: dict):
 \begin{{tikzpicture}}
 \begin{{axis}}[
   xbar stacked,
-  width=0.45\linewidth,
+  width=0.40\linewidth,
   height=5.8cm,
   xmin=0, xmax=100,
   bar width=12pt,
@@ -518,16 +518,16 @@ def make_fig3(by_name: dict):
   legend style={{at={{(0.5,1.03)}}, anchor=south, legend columns=2, font=\scriptsize}},
 ]
 \addplot[fill=orange!80] coordinates {{
-  ({emb_rows[0][1]:.1f}, Ext-5M)
-  ({emb_rows[1][1]:.1f}, ELECTRA-S)
-  ({emb_rows[2][1]:.1f}, BERT-Tiny)
-  ({emb_rows[3][1]:.1f}, Ext-2M)
+  ({emb_rows[0][1]:.1f},Ext-5M)
+  ({emb_rows[1][1]:.1f},ELECTRA-S)
+  ({emb_rows[2][1]:.1f},BERT-Tiny)
+  ({emb_rows[3][1]:.1f},Ext-2M)
 }};
 \addplot[fill=blue!75!black] coordinates {{
-  ({emb_rows[0][2]:.1f}, Ext-5M)
-  ({emb_rows[1][2]:.1f}, ELECTRA-S)
-  ({emb_rows[2][2]:.1f}, BERT-Tiny)
-  ({emb_rows[3][2]:.1f}, Ext-2M)
+  ({emb_rows[0][2]:.1f},Ext-5M)
+  ({emb_rows[1][2]:.1f},ELECTRA-S)
+  ({emb_rows[2][2]:.1f},BERT-Tiny)
+  ({emb_rows[3][2]:.1f},Ext-2M)
 }};
 \legend{{Embeddings, Backbone+Heads}}
 \end{{axis}}
