@@ -1,10 +1,10 @@
 # SMS Pocket Parser — Efficient Small-Transformer Experimental Report
 
-> **Date:** 2026-11-27 (updated 2026-12-04 with real-inbox `gold_test`, figures, and paper manuscript)  
+> **Date:** 2026-11-27 (updated 2026-12-30 with paired significance tests, decoder parity, reproducibility artifacts, and paper corrections)  
 > **Hardware:** Google Colab NVIDIA L4 & Tesla T4 + Real **Pixel 8 (`aarch64`)** ONNX Runtime Android 1.20.0 + 4-thread x86 CPU ORT  
-> **Logged Runs:** **153** complete evaluation records in [`research/results/results.jsonl`](results.jsonl) & [`research/results/leaderboard.md`](leaderboard.md), real Pixel 8 logs in [`pixel8_ort_bench.json`](pixel8_ort_bench.json) & [`onnx_v2_summary.json`](onnx_v2_summary.json), and real-inbox blind `gold_test` (`n=162`) in [`private_gold_summary.json`](private_gold_summary.json)  
+> **Logged Runs:** **153** complete evaluation records in [`research/results/results.jsonl`](results.jsonl) & [`research/results/leaderboard.md`](leaderboard.md), paired tests and DROP bounds in [`significance_tests.json`](significance_tests.json), real Pixel 8 logs in [`pixel8_ort_bench.json`](pixel8_ort_bench.json) & [`onnx_v2_summary.json`](onnx_v2_summary.json), and real-inbox `gold_test` (`n=162`, one inbox) in [`private_gold_summary.json`](private_gold_summary.json)  
 > **Paper & Figures:** [`research/paper/paper.tex`](../paper/paper.tex) + [`research/paper/figures/`](../paper/figures/fig1_pareto_frontier.svg) (`fig1_pareto_frontier`, `fig2_ablations`, `fig3_unseen_banks`, `fig4_test_time_loops`, generated via [`generate_figures.py`](../scripts/generate_figures.py))  
-> **Data Hygiene:** 100% synthetic/public (`sms_public_data_v6.tgz`), leak-free template-disjoint (`val_unseen_tpl` n=1,638; `test_unseen_tpl` n=1,688) and bank-disjoint (`test_holdout_bank` `KOTAK,RBL`, n=1,710) splits; zero overlap with `bench/public_bench.jsonl`.
+> **Data Hygiene:** 100% synthetic/public (`sms_public_data_v6.tgz`, hosted on the `v2.0.0-research` release; SHA-256 `e6d80a61...d223a2cbcb`), leak-free template-disjoint (`val_unseen_tpl` n=1,638; `test_unseen_tpl` n=1,688) and bank-disjoint (`test_holdout_bank` `KOTAK,RBL`, n=1,710) splits; zero overlap with `bench/public_bench.jsonl`. Held-out test splits were reused during model development (30/18/24 logged evaluations on `test_unseen_tpl` / `test_holdout_bank` / `public_bench`), so they are not single-shot blind; the real-inbox `gold_test` split was evaluated once locally in aggregate form.
 
 ---
 
@@ -12,23 +12,31 @@
 
 All latency and Peak RSS numbers below (except the un-packed BitNet QAT estimate and pretrained HF upper bound) are measured directly on the **exact same physical Pixel 8 (`aarch64`)** over ADB, running all **300 real `bench/public_bench.jsonl` SMS** and verifying exact accuracy from device outputs:
 
-| Model | Params | Real Disk | **`gold_test` (`n=162`)** | `public_bench` (`n=300`) | DROP FP (`gold`/`pub`) | Blind `test_unseen_tpl` (`n=1,688`) | **Pixel 8 p50 (4T / 1T)** | **Pixel 8 Peak RSS** |
+| Model | Params | Real Disk | **`gold_test` (`n=162`)** | `public_bench` (`n=300`) | DROP FP (`gold`/`pub`) | Held-out `test_unseen_tpl` (`n=1,688`) | **Pixel 8 p50 (4T / 1T)** | **Pixel 8 Peak RSS** |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | **`MNN-Pocket-0.3B`** *(Locked Baseline, int4)* | 300.0M | 170.0 MB | 91.40% | 91.7% | 0/88 \| 0/100 | — | 647.0 ms / — | 490.0 MB |
 | **`full_ext5m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **5.22M** *(57×)* | **6.11 MB** *(28×)* | **97.53%** *(+6.1%)* | **96.00%** *(+4.3%)* | **0/88 \| 0/100** | **96.2%** (`0/612` FP) | **5.14 ms** (**126×**) / **6.40 ms** | **41.5 MB** (**11.8×**) |
 | **`full_ext2m_bpe1024`** *(1-pass BPE-1024, **INT8 ONNX**)* | **2.18M** *(138×)* | **2.98 MB** *(57×)* | **97.53%** *(+6.1%)* | **95.67%** *(+4.0%)* | **0/88 \| 0/100** | **98.0%** (`0/612` FP) | **2.69 ms** (**241×**) / **3.19 ms** | **33.9 MB** (**14.4×**) |
-| **`v2_ext5m_bpe1024_bankaug`** *(KOTAK/RBL held out, INT8)* | **5.22M** *(57×)* | **6.11 MB** *(28×)* | **97.53%** *(+6.1%)* | 95.33% | **0/88 \| 0/100** | **96.0%** (`0/612` FP) | — *(same graph as ext5m)* | — |
+| **`v2_ext5m_bpe1024_bankaug`** *(KOTAK/RBL held out, INT8)* | **5.22M** *(57×)* | **6.11 MB** *(28×)* | **97.53%** *(+6.1%)* | 95.00% *(95.33% FP32)* | **0/88 \| 0/100** | **96.0%** (`0/612` FP) | — *(same graph as ext5m)* | — |
 | **`full_ext5m_bitnet_bpe1024`** *(1.58-bit ternary QAT)* | **5.24M** *(57×)* | **~1.25 MB** *(est.)* | **94.44%** *(+3.0%)* | **96.00%** *(+4.3%)* | **0/88 \| 0/100** | **95.9%** (`0/612` FP) | 36.3 ms *(x86 eager)* | — |
 | **`ELECTRA-Small + bank_aug`** *(pretrained upper bound)* | 13.49M *(22×)* | ~15 MB *(est. int8)* | — | **97.67%** *(+6.0%)* | — \| **0/100** | **97.8%** (`0/612` FP) | 22.8 ms *(x86 eager)* | — |
 
-### 1.1 Real-Inbox Blind Gold Verification (`n=162`, `private_gold_summary.json`)
+### 1.1 Real-Inbox Gold Verification (`n=162`, one inbox, `private_gold_summary.json`)
 Evaluated locally once via [`eval_private_gold.py`](../scripts/eval_private_gold.py) (aggregate metrics only, zero SMS text logged):
 * **`full_ext5m_bpe1024` (`97.53%`, CI `[95.06%, 99.38%]`, `0/88` FP):** Beats `MNN-Pocket-0.3B` (`91.40%`) by **`+6.13%`**, with `kind 98.15%`, `amount 99.38%`, `direction 99.38%`, `bank 98.77%`, `last4 99.38%`, `merchant 98.77%`.
 * **`full_ext2m_bpe1024` (`97.53%`, CI `[95.06%, 99.38%]`, `0/88` FP):** Identical `+6.13%` exact-match gain at `2.18M` params (`kind 97.53%`, `amount/direction/bank/last4/merchant 98.77%`).
 * **`v2_ext5m_bpe1024_bankaug` (`97.53%`, CI `[95.06%, 99.38%]`, `0/88` FP):** Achieves the exact same **`97.53%`** real-inbox score despite having `KOTAK` & `RBL` completely removed from its training data (`bank 99.38%`). By contrast, `v2_ext2m_bpe1024_bankaug` scored `95.06%` (`2/88` FP), confirming `5M` as the stronger capacity point for bank-augmented generalization.
-* **Sim-to-Real Closed Without Teacher KD:** Because scratch 1-pass extractors already surpass the `0.3B` teacher by `+6.13%` on real blind SMS, Teacher KD (`--kd-data`) is unnecessary. Note also mild `bank_aug` variance on `splits_full` (`full_v2_ext5m`: `93.33%` `public_bench` vs `v2_ext5m`: `95.33%` `public_bench`, `99.82%` unseen banks, `97.53%` `gold_test`), making `v2_ext5m_bpe1024_bankaug` the strongest all-around 5M candidate.
+* **Sim-to-Real Closed Without Teacher KD:** Because scratch 1-pass extractors already surpass the `0.3B` teacher by `+6.13%` on real SMS, Teacher KD (`--kd-data`) is unnecessary. Note also mild `bank_aug` variance on `splits_full` (`full_v2_ext5m`: `93.33%` `public_bench` vs `v2_ext5m`: `95.33%` FP32 / `95.00%` INT8 `public_bench`, `99.82%` unseen banks, `97.53%` `gold_test`), making `v2_ext5m_bpe1024_bankaug` the strongest all-around 5M candidate.
 
-* **Zero Quantization Degradation (FP32 → Dynamic INT8 ONNX `MatMul`):** Verified bit-exact on both x86 ORT and Pixel 8 ARM64 (`full_ext5m`: `96.00% → 96.00%`; `full_ext2m`: `95.67% → 95.67%`; `v2_ext5m_bankaug` on `test_holdout_bank` n=1,710: **`99.82% → 99.82%`**; `v2_ext2m_bankaug` on `public_bench`: **`96.00% → 96.00%`**).
+* **Paired Significance and DROP-FP Bounds (`significance_tests.json`):** On `gold_test`, the three 97.53% bundles beat the 300M baseline (91.36%, 148/162) with 11 model-only vs 1 baseline-only discordant row (exact two-sided McNemar **`p=0.0064`**; paired bootstrap 95% CI **`[+2.47,+10.49]`** points). `v2_ext2m` (95.06%) has `p=0.146` (9 vs 3). On `public_bench`, `full_ext5m` `p=0.0241`, `full_ext2m` `p=0.0357`, `v2_ext2m` `p=0.0351`, `v2_ext5m` `p=0.110`; no pairwise comparison among the four bundles reaches `p<0.05` on either split. The `0/88` DROP-FP count has exact Clopper–Pearson 95% interval `[0%, 4.11%]` and one-sided 95% upper bound **`3.35%`** (`0/100` public: 2.95%; `2/88` for `v2_ext2m`: one-sided upper bound 6.98%). The real-inbox split is from one inbox; treat these as nominal, uncorrected paired tests.
+
+* **Quantization Is Near-Lossless, Not Bit-Exact (FP32 → Dynamic INT8 ONNX `MatMul`):** `full_ext5m` `96.00% → 96.00%`; `full_ext2m` `95.67% → 95.67%`; `v2_ext2m` `public_bench` `96.00% → 96.00%`; `v2_ext5m` `public_bench` **`95.33% → 95.00%`** (one row of 300 differs). On `test_holdout_bank` (n=1,710), `v2_ext5m` is `99.82% → 99.82%` and `v2_ext2m` is `67.89% → 68.07%`. Do not describe INT8 as zero-degradation or bit-exact.
+
+* **Decoder Post-Processing and Reference Parity:** Merchant snapping to the closest SMS span changes 2/162 gold rows for `full_ext5m`, `full_ext2m` and `v2_ext2m` (`97.53% → 96.30%`, `95.06% → 93.83%`) and 0 for `v2_ext5m`; public-bench scores are unchanged without snapping. `tools/infer_onnx.py` is a standalone Python 1:1 port of `android/PocketExtractorOnnx.kt`; it reproduces all four published INT8 public-bench scores exactly, and `research/tests/test_onnx_decoder.py` checks Kotlin/Python constants, synthetic span decoding, published scores, and ONNX-vs-PyTorch agreement (79/80 or 80/80 rows on a sample).
+
+* **Pretrained Accuracy Rival:** `ELECTRA-Small` (13.49M, pretrained, all-banks `bank_aug`) remains the accuracy leader on `public_bench` (97.67%) and `test_unseen_tpl` (97.81%), ahead of our best scratch bundles (96.00% / 96.21% for `full_ext5m`, 98.05% unseen for `full_ext2m`); on `test_holdout_bank` `PocketExtractor-5M` edges it (99.82% vs 99.42%). The scratch models' case is on-device deployment economics, not absolute accuracy.
+
+* **Pending 3-Seed Bank-Augmentation Variance:** `research/scripts/run_v2_bankaug_seeds.py` runs the exact `v2_ext5m_bpe1024_bankaug` recipe for seeds 0/1/2 and summarizes mean ± SD. CPU-only training is hours per seed on the available machine, so seeds 1 and 2 are not complete and no 3-seed mean/SD is reported yet; only the single-seed result is in the tables. `research/scripts/run_full_allbanks.py`, `full_bench_allbanks.log`, `v2_closures.log`, and `shipped_train_meta.json` document the shipped training runs; `make_full_split.py` documents the 15,934-row `splits_full` union (`train_research` + `val_id` + `test_holdout_bank`).
 
 ---
 
@@ -41,9 +49,9 @@ When `KOTAK` and `RBL` are completely removed from training and BPE vocabulary (
 | **`BERT-Tiny`** *(30k WordPiece)* | 4.39M | Yes | 0.00 | 94.08% (`0` FP) | 96.21% (`0` FP) | **0.00%** | 86.67% (`0` FP) |
 | **`BERT-Tiny`** *(30k WordPiece)* | 4.39M | Yes | **0.35** | 94.69% (`0` FP) | 96.21% (`0` FP) | **85.38%** (`+85.4%`) | 93.33% (`0` FP) |
 | **`ELECTRA-Small`** *(30k WordPiece)* | 13.49M | Yes | 0.00 | 94.26% (`0` FP) | 97.04% (`0` FP) | **0.00%** | 88.33% (`0` FP) |
-| **`ELECTRA-Small`** *(30k WordPiece)* | 13.49M | Yes | **0.35** | **96.34%** (`0` FP) | 96.09% (`0` FP) | **99.42%** (`+99.4%`) | **96.67%** (`0` FP) |
-| **`PocketExtractor-2M`** *(BPE-1024)* | **2.18M** | **Scratch** | **0.35** | **96.15%** (`0` FP) | **97.99%** (`0` FP) | **67.60%** *(68.1% INT8)* | **96.00%** (`0` FP) |
-| **`PocketExtractor-5M`** *(BPE-1024)* | **5.22M** | **Scratch** | **0.35** | **95.48%** (`0` FP) | **96.03%** (`0` FP) | **99.82%** *(99.82% INT8!)* | **95.33%** (`0` FP) |
+| **`ELECTRA-Small`** *(30k WordPiece)* | 13.49M | Yes | **0.35** | **96.34%** (`0` FP) | 96.09% (`0` FP) | **99.42%** (`+99.4%`) | 96.67% (all-banks `full_bankaug`: 97.67% public, 97.81% unseen) |
+| **`PocketExtractor-2M`** *(BPE-1024)* | **2.18M** | **Scratch** | **0.35** | **96.15%** (`0` FP) | **97.99%** (`0` FP) | **67.60%** *(68.07% INT8)* | **96.00%** (`0` FP) |
+| **`PocketExtractor-5M`** *(BPE-1024)* | **5.22M** | **Scratch** | **0.35** | **95.48%** (`0` FP) | **96.03%** (`0` FP) | **99.82%** *(99.82% INT8)* | **95.00%** *(95.33% FP32)* |
 
 ### Key Takeaways From Pretrained & Unseen-Bank Controls
 1. **Bank-name randomization solves zero-shot unseen banks universally:** Lifts `test_holdout_bank` from `0.00%` to **`99.82%`** (`PocketExtractor-5M`), **`99.42%`** (`ELECTRA-Small`), and **`85.38%`** (`BERT-Tiny`), while also lifting `val_unseen_tpl` across every model (`+0.6%` to `+2.6%`) by preventing bank-specific template memorization.
@@ -55,7 +63,7 @@ When `KOTAK` and `RBL` are completely removed from training and BPE vocabulary (
 
 Every headline architectural, tokenization, and optimizer delta is verified across **3 independent seeds**:
 
-| Controlled Model (`train_research`, 13.5k rows) | `val_unseen_tpl` (3 seeds, n=1,638) | Val DROP FP (3 seeds) | Blind `test_unseen_tpl` (3 seeds, n=1,688) | Test DROP FP (3 seeds) |
+| Controlled Model (`train_research`, 13.5k rows) | `val_unseen_tpl` (3 seeds, n=1,638) | Val DROP FP (3 seeds) | Held-out `test_unseen_tpl` (3 seeds, n=1,688) | Test DROP FP (3 seeds) |
 |---|---:|---:|---:|---:|
 | **`extractor_5m_bpe1024` (`5.22M`, Muon)** | **`94.10% ± 0.64%`** (`93.59, 93.89, 94.81`) | **`0 / 1,671`** | **`96.41% ± 1.00%`** (`97.10, 95.26, 96.86`) | **`0 / 1,836`** |
 | **`extractor_2m_bpe1024` (`2.18M`, Muon)** | **`94.30% ± 1.13%`** (`93.65, 93.65, 95.60`) | `7 / 1,671` | **`95.20% ± 0.80%`** (`95.44, 94.31, 95.85`) | **`0 / 1,836`** |
@@ -63,7 +71,7 @@ Every headline architectural, tokenization, and optimizer delta is verified acro
 | **`extractor_5m_byte` (`5.03M`, AdamW)** | `91.82% ± 0.27%` (`91.58, 91.76, 92.12`) | `49 / 1,671` | — | — |
 | **`dense_5m_bpe1024` LM (`5.21M`, Muon)** | `90.48% ± 1.49%` (`91.51, 88.77, 91.15`) | `26 / 1,671` | `92.81% ± 0.23%` (`92.65, 92.71, 93.07`) | **`0 / 1,836`** |
 
-* **1-Pass Extractor vs Autoregressive LM (both 5.2M, BPE-1024, Muon):** **`+3.62%`** on `val_unseen_tpl` & **`+3.60%`** on blind `test_unseen_tpl` at **15× faster eager CPU**.
+* **1-Pass Extractor vs Autoregressive LM (both 5.2M, BPE-1024, Muon):** **`+3.62%`** on `val_unseen_tpl` & **`+3.60%`** on held-out `test_unseen_tpl` at **15× faster eager CPU**.
 * **`Muon` vs `AdamW` (both 5.03M, Byte):** **`+1.48%`** (`93.30% ± 0.46%` vs `91.82% ± 0.27%`, zero overlapping seeds).
 * **`BPE-1024` vs `Byte` (both 5M Extractor, Muon):** **`+0.80%`** val / **`+1.58%`** test, eliminates all val DROP FPs (`31 → 0`), and halves FLOPs.
 
@@ -131,4 +139,4 @@ All models trained from scratch on identical `train_research.jsonl` (13,513 rows
 
 * **Graceful 3× Depth Extrapolation:** Stochastic `--loop-jitter` + clamped loop embeddings prevented collapse up to $T=12$ and **monotonically reduced DROP FP** (`10 → 7/557` extractor, `3 → 2/557` LM). Deep supervision allowed $T=2$ LM (`89.26%`) to beat $T=4$ (`88.71%`) and `dense_5m` (`89.01%`) at half compute, rendering LoopCD neutral (`-0.07%`).
 * **Capacity Sweet Spot (`2M → 5M → 15M`):** On 13.5k rows, `extractor_15m` (`15.05M`, `92.25%`) slightly overfit relative to `2M` (`94.30%` BPE) and `5M` (`94.10%` BPE). However, **`5M` is the clear sweet spot for zero-shot unseen banks** (`99.82%` on `test_holdout_bank` vs `67.60%` for `2M`).
-* **Remaining Scope Note:** Real-inbox blind evaluation (`private_gold_test`, `n=162`) is now **closed** and logged in [`private_gold_summary.json`](private_gold_summary.json) (`97.53%`, `0/88` FP). Optional future engineering items: packed 1.58-bit ARM64 kernels for BitNet and Pixel 8 re-benchmarking specifically on the `v2_ext5m_bpe1024_bankaug.int8.onnx` artifact.
+* **Remaining Scope Note:** Real-inbox evaluation (`private_gold_test`, `n=162`, one inbox) is logged in [`private_gold_summary.json`](private_gold_summary.json) (`97.53%`, `0/88` FP, one-sided 95% upper bound 3.35%). Optional future engineering items: packed 1.58-bit ARM64 kernels for BitNet, Pixel 8 re-benchmarking specifically on the `v2_ext5m_bpe1024_bankaug.int8.onnx` artifact, and finishing the 3-seed bank-augmentation variance run (`run_v2_bankaug_seeds.py`).
