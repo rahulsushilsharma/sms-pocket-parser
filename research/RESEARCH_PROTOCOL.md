@@ -20,7 +20,7 @@ All new architectures are compared against `research/baselines.json` (`MNN-Pocke
 3. **Blind test integrity**: Hyperparameter tuning, checkpoint selection, and Stage 1–3 ablations use `val_id` and `val_unseen_tpl` ONLY. `bench/public_bench.jsonl`, `test_unseen_tpl.jsonl`, `test_holdout_bank.jsonl`, and private `gold test` are evaluated once per finalist.
 4. **Byte-safe decoding budget**: All byte-tokenized autoregressive models MUST be evaluated with `--max-new-tokens 256` (since 33.5% of non-DROP JSON targets on `public_bench.jsonl` exceed 96 bytes).
 5. **Honest latency separation**: `benchmark.py` synchronizes CUDA around GPU timing (`gpu_ms_p50`) and separately measures CPU latency (`cpu_ms_p50`) via `--cpu-bench`, never mislabeling GPU time as CPU time.
-6. **Zero real SMS in research commits**: All public/research experiments train strictly on synthetic (`tools/synth.py`), public (`Ranjit0034/finee-dataset`), or teacher-distilled synthetic data.
+6. **Zero real SMS in research commits**: All public/research experiments train strictly on synthetic (`tools/synth.py`), public (`Ranjit0034/finee-dataset`), re-filled real-inbox formats with fabricated values (`tools/resynth.py`), or teacher-distilled synthetic data.
 7. **Statistical uncertainty**: `benchmark.py` computes 1,000-sample bootstrap 95% confidence intervals for `exact` and headline comparisons report multi-seed variance (`seed in {0, 1, 2}`).
 
 ## 3. Fair Comparison Axes (Iso-Param & Iso-FLOP)

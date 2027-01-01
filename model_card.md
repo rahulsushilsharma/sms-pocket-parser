@@ -177,15 +177,19 @@ kind_logits, dir_logits, bank_logits, span_logits = sess.run(
 
 ## Training data
 
-All training data is public or synthetic. No real user SMS is in the training set.
+Most training rows are public or template-generated. About 30% keep the wording of real messages from one inbox, with
+fabricated amounts, accounts, names, merchants and links.
 
-- Public leak-checked archive `sms_public_data_v6.tgz` (attached to the release; SHA-256
-  `e6d80a61a3d7c62b76929393b088b5a2f7b5cc4458aa2b28c70cd22348a2cbcb`), built from
+- Leak-checked archive `sms_public_data_v6.tgz` (attached to the release; SHA-256
+  `f7342921885122a379248470b60c9fad19ab51afda061f7e297fe693890b92e8`), built from
   [Ranjit0034/finee-dataset](https://huggingface.co/datasets/Ranjit0034/finee-dataset) (synthetic Indian bank SMS,
   labelled by a rule-based parser) and template-generated synthetic SMS: card payments, ATM and self transfers,
   refunds, and hard negatives (offers, OTPs, due and statement reminders, declined and failed payments, mandates,
-  collect requests). It has `train.jsonl`, `eval_dev.jsonl`, `eval_test.jsonl`; rebuild splits with
-  `research/scripts/make_splits.py`.
+  collect requests), plus 5,721 re-filled real-inbox formats (`tools/resynth.py`). It has `train.jsonl` (19,240 rows);
+  rebuild splits with `research/scripts/make_splits.py`.
+- The released models were trained on an earlier build with 61 more `DROP` rows (19,301), which were masked real
+  messages or held unreplaced short links. They were removed before release, so rebuilt splits are slightly smaller than the
+  row counts on this card.
 - `splits_full` for the `full_*` bundles: 15,934 rows, all banks (`make_full_split.py`).
 - `train_research` for the `v2_*` bundles: 13,513 rows with `KOTAK` and `RBL` removed.
 - **Bank augmentation:** with probability 0.35 per row, labelled bank mentions are replaced with fictional bank names

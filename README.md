@@ -45,6 +45,8 @@ The four bundles and the public dataset archive `sms_public_data_v6.tgz` are att
 - Dynamic INT8 is near-lossless, not bit-exact. `v2_ext5m_bpe1024_bankaug`'s public-bench score is 95.00% INT8 vs
   95.33% FP32 (one row of 300 differs); the other three public-bench FP32/INT8 pairs match exactly. On unseen banks,
   `v2_ext5m` is 99.82% in both precisions and `v2_ext2m` moves from 67.89% to 68.07%.
+- Unseen-template scores in the table are FP32. The INT8 files score 96.03% (`v2_ext5m`), 95.97% (`full_ext5m`) and
+  97.81% (`full_ext2m`, `v2_ext2m`) on the same 1,688 rows.
 - Held-out template and bank test sets were reused during model development (30 logged evaluations on
   `test_unseen_tpl`, 18 on `test_holdout_bank`, 24 on `public_bench` in `research/results/results.jsonl`); they are
   not single-shot blind. The real-inbox gold split was evaluated once locally and is reported as aggregates only.
@@ -150,8 +152,14 @@ Paired significance tests and DROP-FP bounds are produced by `research/scripts/s
 ## Train, evaluate, export
 
 `sms_public_data_v6.tgz` is attached to the `v2.0.0-research` release (SHA-256
-`e6d80a61a3d7c62b76929393b088b5a2f7b5cc4458aa2b28c70cd22348a2cbcb`). It contains `train.jsonl`,
-`eval_dev.jsonl` and `eval_test.jsonl`.
+`f7342921885122a379248470b60c9fad19ab51afda061f7e297fe693890b92e8`). It contains `train.jsonl`
+(19,240 rows): 13,519 public or template-generated rows, and 5,721 rows that keep the wording of real messages from one
+inbox with fabricated amounts, accounts, names, merchants and links.
+
+The released models were trained on an earlier build with 61 more `DROP` rows (19,301). Those rows were masked real
+messages or held unreplaced short links, so they were removed before release, along with two masked evaluation files. Splits
+rebuilt from the archive are therefore slightly smaller (for example `train_research` 13,470 instead of 13,513 and
+`test_unseen_tpl` 1,680 instead of 1,688). INT8 scores on the smaller `test_unseen_tpl` change by at most 0.02 points.
 
 ```sh
 # Rebuild the leak-free splits from the public archive:

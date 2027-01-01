@@ -47,7 +47,7 @@ We started from an unverified small-transformer codebase with showstopper correc
 - **Implication:** For the pretrained `MNN-Pocket-0.3B`, `public_bench` was only a public sanity check alongside the private blind `gold_test`. For **scratch-trained 2M–15M models**, `public_bench` alone measures template memorization rather than OOD generalization.
 
 ### 2.2 Leak-Free Research Splits (`research/scripts/make_splits.py`)
-Built strictly from the public leak-checked archive `sms_public_data_v6.tgz` (`train.jsonl`, 0 overlap with `bench/public_bench.jsonl`), strictly isolated from any private SMS datasets:
+Built from the original 19,301-row `train.jsonl` (the splits have 0 overlap with `bench/public_bench.jsonl`). Correction, 2027-01-01: 5,782 of those rows are re-filled real-inbox formats, and 61 `DROP` rows were masked real messages or held unreplaced short links. The released `sms_public_data_v6.tgz` omits the 61 rows (19,240 remain):
 
 | Split File | Rows | Purpose & Isolation Guarantee |
 |---|---:|---|
