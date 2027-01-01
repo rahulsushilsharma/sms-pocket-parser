@@ -1,0 +1,444 @@
+
+================ TRAIN full_ext5m_bpe1024 ================
+Model preset=extractor_5m arch=dense head=extractor tok=bpe(1024) device=cuda total=5.22M active=5.22M flops/sms=690.7M (P=66, G=0) train=15934 val=1638
+epoch  1 | step   249 | train_loss 4.3999 | val_loss 1.7452 | val_exact 89.38% (fp 32/557) * | elapsed 30.4s
+epoch  2 | step   498 | train_loss 0.8297 | val_loss 1.3471 | val_exact 92.49% (fp 2/557) * | elapsed 60.1s
+epoch  3 | step   747 | train_loss 0.7727 | val_loss 1.2293 | val_exact 93.83% (fp 0/557) * | elapsed 89.8s
+epoch  4 | step   996 | train_loss 0.7577 | val_loss 1.5427 | val_exact 92.61% (fp 20/557) | elapsed 119.3s
+epoch  5 | step  1245 | train_loss 0.7493 | val_loss 1.5745 | val_exact 93.04% (fp 12/557) | elapsed 148.6s
+epoch  6 | step  1494 | train_loss 0.7471 | val_loss 1.4103 | val_exact 93.22% (fp 14/557) | elapsed 177.9s
+epoch  7 | step  1743 | train_loss 0.7460 | val_loss 1.3509 | val_exact 93.53% (fp 9/557) | elapsed 207.4s
+epoch  8 | step  1992 | train_loss 0.7442 | val_loss 1.5018 | val_exact 93.65% (fp 10/557) | elapsed 236.8s
+epoch  9 | step  2241 | train_loss 0.7439 | val_loss 1.2874 | val_exact 94.08% (fp 3/557) * | elapsed 266.2s
+epoch 10 | step  2490 | train_loss 0.7439 | val_loss 1.3804 | val_exact 94.02% (fp 4/557) | elapsed 295.4s
+epoch 11 | step  2739 | train_loss 0.7438 | val_loss 1.3457 | val_exact 94.08% (fp 3/557) | elapsed 325.0s
+epoch 12 | step  2988 | train_loss 0.7437 | val_loss 1.3417 | val_exact 94.20% (fp 1/557) * | elapsed 354.5s
+Saved checkpoint -> /content/runs_full/full_ext5m_bpe1024
+Trained full_ext5m_bpe1024 in 385.3s
+--- EVAL full_ext5m_bpe1024 on public_bench ---
+
+n=300 exact=96.0% drop_fp=0/100 kind=100% amount=100% direction=100% bank=98% last4=99% merchant=98%
+  MISS bank        want=None got='RBL' | Refund of Rs.8,185.50 credited to your Credit Card XX2388 from FirstCry on 07-03
+  MISS last4       want=None got='7655' | SBI: INR 81,601.57 credited to your account XX7655 on 28/03/2025. NEFT-705469756
+  MISS merchant    want='your account' got=None | SBI: INR 81,601.57 credited to your account XX7655 on 28/03/2025. NEFT-705469756
+  MISS bank        want=None got='RBL' | Refund of Rs.43,445.00 credited to your Credit Card XX6048 from Tata Cliq on 04/
+  MISS last4       want=None got='7828' | SBI: INR 38,902.90 credited to your account XX7828 on 02/06/2024. NEFT-796475856
+{
+  "name": "FULL_full_ext5m_bpe1024_public_bench",
+  "arch": "dense",
+  "task_head": "extractor",
+  "tokenizer": "bpe",
+  "vocab_size": 1024,
+  "set": "public_bench.jsonl",
+  "n": 300,
+  "exact": 0.96,
+  "exact_ci95": [
+    0.9367,
+    0.98
+  ],
+  "kind": 1.0,
+  "fields": {
+    "kind": 1.0,
+    "amount": 1.0,
+    "direction": 1.0,
+    "bank": 0.98,
+    "last4": 0.9867,
+    "merchant": 0.9833
+  },
+  "drop_fp": 0,
+  "drop_total": 100,
+  "total_params": 5224742,
+  "active_params": 5224742,
+  "embedding_params": 262144,
+  "est_fp16_mb": 9.97,
+  "est_int4_mb": 2.74,
+  "est_1p58_mb": 1.25,
+  "flops_per_sms": 625002960,
+  "linear_flops": 595511760,
+  "attn_flops": 29491200,
+  "mean_prompt_tokens": 60,
+  "mean_gen_tokens": 0,
+  "cpu_ms_mean": 17.55,
+  "cpu_ms_p50": 17.84,
+  "cpu_ms_p90": 19.4,
+  "gpu_ms_p50": 2.32,
+  "peak_rss_mb": 1252.6,
+  "eval_loops": 4,
+  "loop_cd_alpha": 0.0,
+  "device": "cuda",
+  "seed": 0,
+  "optimizer": "muon",
+  "train_rows": 15934,
+  "epochs": 12,
+  "git_commit": "unknown"
+}
+Updated research/results/results.jsonl and research/results/leaderboard.md
+--- EVAL full_ext5m_bpe1024 on test_unseen_tpl ---
+
+n=1688 exact=96.2% drop_fp=0/612 kind=100% amount=99% direction=100% bank=100% last4=100% merchant=97%
+  MISS merchant    want=None got='upi-bsnl' | Axis Bank: INR 4,096.00 debited from A/c 9794 on 12-Feb-24. Info: UPI-BSNL. Bal:
+  MISS merchant    want=None got='upi-ajio' | Axis Bank: INR 36608 debited from A/c 5240 on 11-07-2024. Info: UPI-Ajio. Bal: R
+  MISS amount      want=3828.03 got=None | Your HDFC BANK CREDIT CARD bill payment is successful. Total amount paid: Rs. 38
+  MISS merchant    want=None got='upi-5paisa' | Axis Bank: INR 302,920.00 debited from A/c 5929 on 15-May-24. Info: UPI-5Paisa. 
+  MISS merchant    want=None got='neft' | Axis Bank: Rs.64,745.00 credited to your A/c XX9417 on 09-Jan-2025. NEFT Ref: 62
+{
+  "name": "FULL_full_ext5m_bpe1024_test_unseen_tpl",
+  "arch": "dense",
+  "task_head": "extractor",
+  "tokenizer": "bpe",
+  "vocab_size": 1024,
+  "set": "test_unseen_tpl.jsonl",
+  "n": 1688,
+  "exact": 0.9621,
+  "exact_ci95": [
+    0.9526,
+    0.971
+  ],
+  "kind": 1.0,
+  "fields": {
+    "kind": 1.0,
+    "amount": 0.9887,
+    "direction": 1.0,
+    "bank": 1.0,
+    "last4": 1.0,
+    "merchant": 0.9733
+  },
+  "drop_fp": 0,
+  "drop_total": 612,
+  "total_params": 5224742,
+  "active_params": 5224742,
+  "embedding_params": 262144,
+  "est_fp16_mb": 9.97,
+  "est_int4_mb": 2.74,
+  "est_1p58_mb": 1.25,
+  "flops_per_sms": 712793136,
+  "linear_flops": 674913328,
+  "attn_flops": 37879808,
+  "mean_prompt_tokens": 68,
+  "mean_gen_tokens": 0,
+  "cpu_ms_mean": null,
+  "cpu_ms_p50": null,
+  "cpu_ms_p90": null,
+  "gpu_ms_p50": 2.94,
+  "peak_rss_mb": 1213.3,
+  "eval_loops": 4,
+  "loop_cd_alpha": 0.0,
+  "device": "cuda",
+  "seed": 0,
+  "optimizer": "muon",
+  "train_rows": 15934,
+  "epochs": 12,
+  "git_commit": "unknown"
+}
+Updated research/results/results.jsonl and research/results/leaderboard.md
+
+================ TRAIN full_ext2m_bpe1024 ================
+Model preset=extractor_2m arch=dense head=extractor tok=bpe(1024) device=cuda total=2.18M active=2.18M flops/sms=281.8M (P=66, G=0) train=15934 val=1638
+epoch  1 | step   249 | train_loss 4.6791 | val_loss 1.6611 | val_exact 89.99% (fp 26/557) * | elapsed 24.3s
+epoch  2 | step   498 | train_loss 0.8407 | val_loss 1.8692 | val_exact 90.96% (fp 31/557) * | elapsed 48.3s
+epoch  3 | step   747 | train_loss 0.7788 | val_loss 1.1054 | val_exact 93.65% (fp 0/557) * | elapsed 71.8s
+epoch  4 | step   996 | train_loss 0.7669 | val_loss 1.2343 | val_exact 93.28% (fp 5/557) | elapsed 95.6s
+epoch  5 | step  1245 | train_loss 0.7672 | val_loss 0.8891 | val_exact 94.32% (fp 0/557) * | elapsed 119.3s
+epoch  6 | step  1494 | train_loss 0.7525 | val_loss 1.5516 | val_exact 92.92% (fp 15/557) | elapsed 142.8s
+epoch  7 | step  1743 | train_loss 0.7496 | val_loss 1.2076 | val_exact 92.31% (fp 4/557) | elapsed 166.4s
+epoch  8 | step  1992 | train_loss 0.7456 | val_loss 1.2086 | val_exact 93.89% (fp 0/557) | elapsed 190.2s
+epoch  9 | step  2241 | train_loss 0.7459 | val_loss 1.1662 | val_exact 93.96% (fp 0/557) | elapsed 214.2s
+epoch 10 | step  2490 | train_loss 0.7444 | val_loss 1.2416 | val_exact 94.08% (fp 0/557) | elapsed 238.1s
+epoch 11 | step  2739 | train_loss 0.7444 | val_loss 1.2800 | val_exact 93.96% (fp 0/557) | elapsed 261.8s
+epoch 12 | step  2988 | train_loss 0.7441 | val_loss 1.2818 | val_exact 94.02% (fp 0/557) | elapsed 285.4s
+epoch 13 | step  3237 | train_loss 0.7438 | val_loss 1.2941 | val_exact 93.96% (fp 0/557) | elapsed 309.1s
+epoch 14 | step  3486 | train_loss 0.7438 | val_loss 1.2653 | val_exact 94.02% (fp 0/557) | elapsed 332.7s
+Saved checkpoint -> /content/runs_full/full_ext2m_bpe1024
+Trained full_ext2m_bpe1024 in 362.9s
+--- EVAL full_ext2m_bpe1024 on public_bench ---
+
+n=300 exact=95.7% drop_fp=0/100 kind=100% amount=100% direction=100% bank=98% last4=99% merchant=99%
+  MISS bank        want=None got='RBL' | Refund of Rs.8,185.50 credited to your Credit Card XX2388 from FirstCry on 07-03
+  MISS kind        want='TRANSFER' got='INCOME' | Rs 62674 credited to A/c XX9291 by self transfer from A/c XX0874 on 16/09/2026. 
+  MISS merchant    want='your account' got=None | SBI: INR 81,601.57 credited to your account XX7655 on 28/03/2025. NEFT-705469756
+  MISS bank        want=None got='RBL' | Refund of Rs.43,445.00 credited to your Credit Card XX6048 from Tata Cliq on 04/
+  MISS last4       want=None got='7828' | SBI: INR 38,902.90 credited to your account XX7828 on 02/06/2024. NEFT-796475856
+{
+  "name": "FULL_full_ext2m_bpe1024_public_bench",
+  "arch": "dense",
+  "task_head": "extractor",
+  "tokenizer": "bpe",
+  "vocab_size": 1024,
+  "set": "public_bench.jsonl",
+  "n": 300,
+  "exact": 0.9567,
+  "exact_ci95": [
+    0.93,
+    0.98
+  ],
+  "kind": 0.9967,
+  "fields": {
+    "kind": 0.9967,
+    "amount": 1.0,
+    "direction": 0.9967,
+    "bank": 0.98,
+    "last4": 0.99,
+    "merchant": 0.9867
+  },
+  "drop_fp": 0,
+  "drop_total": 100,
+  "total_params": 2179046,
+  "active_params": 2179046,
+  "embedding_params": 196608,
+  "est_fp16_mb": 4.16,
+  "est_int4_mb": 1.14,
+  "est_1p58_mb": 0.52,
+  "flops_per_sms": 254481360,
+  "linear_flops": 237892560,
+  "attn_flops": 16588800,
+  "mean_prompt_tokens": 60,
+  "mean_gen_tokens": 0,
+  "cpu_ms_mean": 9.35,
+  "cpu_ms_p50": 9.72,
+  "cpu_ms_p90": 10.89,
+  "gpu_ms_p50": 2.21,
+  "peak_rss_mb": 1217.6,
+  "eval_loops": 4,
+  "loop_cd_alpha": 0.0,
+  "device": "cuda",
+  "seed": 0,
+  "optimizer": "muon",
+  "train_rows": 15934,
+  "epochs": 14,
+  "git_commit": "unknown"
+}
+Updated research/results/results.jsonl and research/results/leaderboard.md
+--- EVAL full_ext2m_bpe1024 on test_unseen_tpl ---
+
+n=1688 exact=98.0% drop_fp=0/612 kind=100% amount=100% direction=100% bank=100% last4=100% merchant=98%
+  MISS merchant    want=None got='upi-bsnl. bal' | Axis Bank: INR 4,096.00 debited from A/c 9794 on 12-Feb-24. Info: UPI-BSNL. Bal:
+  MISS merchant    want=None got='upi-ajio. bal' | Axis Bank: INR 36608 debited from A/c 5240 on 11-07-2024. Info: UPI-Ajio. Bal: R
+  MISS merchant    want=None got='upi-5paisa. bal' | Axis Bank: INR 302,920.00 debited from A/c 5929 on 15-May-24. Info: UPI-5Paisa. 
+  MISS kind        want='TRANSFER' got='INCOME' | Rs 95516 credited to A/c XX4367 by self transfer from A/c XX1075 on 01-12-26. Re
+  MISS merchant    want=None got='upi-snapdeal. bal' | Axis Bank: INR 40,119.00 debited from A/c 5951 on 14-Sep-25. Info: UPI-Snapdeal.
+{
+  "name": "FULL_full_ext2m_bpe1024_test_unseen_tpl",
+  "arch": "dense",
+  "task_head": "extractor",
+  "tokenizer": "bpe",
+  "vocab_size": 1024,
+  "set": "test_unseen_tpl.jsonl",
+  "n": 1688,
+  "exact": 0.9805,
+  "exact_ci95": [
+    0.9733,
+    0.987
+  ],
+  "kind": 0.9976,
+  "fields": {
+    "kind": 0.9976,
+    "amount": 1.0,
+    "direction": 1.0,
+    "bank": 1.0,
+    "last4": 1.0,
+    "merchant": 0.9828
+  },
+  "drop_fp": 0,
+  "drop_total": 612,
+  "total_params": 2179046,
+  "active_params": 2179046,
+  "embedding_params": 196608,
+  "est_fp16_mb": 4.16,
+  "est_int4_mb": 1.14,
+  "est_1p58_mb": 0.52,
+  "flops_per_sms": 290918960,
+  "linear_flops": 269611568,
+  "attn_flops": 21307392,
+  "mean_prompt_tokens": 68,
+  "mean_gen_tokens": 0,
+  "cpu_ms_mean": null,
+  "cpu_ms_p50": null,
+  "cpu_ms_p90": null,
+  "gpu_ms_p50": 2.82,
+  "peak_rss_mb": 1206.0,
+  "eval_loops": 4,
+  "loop_cd_alpha": 0.0,
+  "device": "cuda",
+  "seed": 0,
+  "optimizer": "muon",
+  "train_rows": 15934,
+  "epochs": 14,
+  "git_commit": "unknown"
+}
+Updated research/results/results.jsonl and research/results/leaderboard.md
+
+================ TRAIN full_ext5m_bitnet_bpe1024 ================
+Model preset=extractor_5m arch=dense head=extractor tok=bpe(1024) device=cuda total=5.24M active=5.24M flops/sms=693.0M (P=66, G=0) train=15934 val=1638
+epoch  1 | step   249 | train_loss 5.1510 | val_loss 1.3670 | val_exact 81.81% (fp 2/557) * | elapsed 33.9s
+epoch  2 | step   498 | train_loss 0.9831 | val_loss 1.5230 | val_exact 92.19% (fp 19/557) * | elapsed 67.5s
+epoch  3 | step   747 | train_loss 0.7919 | val_loss 2.0747 | val_exact 91.21% (fp 24/557) | elapsed 101.1s
+epoch  4 | step   996 | train_loss 0.7775 | val_loss 1.2870 | val_exact 92.49% (fp 0/557) * | elapsed 134.5s
+epoch  5 | step  1245 | train_loss 0.7532 | val_loss 2.2171 | val_exact 92.37% (fp 27/557) | elapsed 168.1s
+epoch  6 | step  1494 | train_loss 0.7489 | val_loss 1.6434 | val_exact 93.22% (fp 4/557) * | elapsed 202.0s
+epoch  7 | step  1743 | train_loss 0.7457 | val_loss 1.6924 | val_exact 93.41% (fp 7/557) * | elapsed 235.9s
+epoch  8 | step  1992 | train_loss 0.7472 | val_loss 1.8927 | val_exact 92.49% (fp 19/557) | elapsed 270.7s
+epoch  9 | step  2241 | train_loss 0.7473 | val_loss 2.0928 | val_exact 92.86% (fp 20/557) | elapsed 305.2s
+epoch 10 | step  2490 | train_loss 0.7459 | val_loss 1.3366 | val_exact 93.77% (fp 0/557) * | elapsed 339.3s
+epoch 11 | step  2739 | train_loss 0.7444 | val_loss 1.3379 | val_exact 93.65% (fp 0/557) | elapsed 373.0s
+epoch 12 | step  2988 | train_loss 0.7441 | val_loss 1.3384 | val_exact 93.71% (fp 0/557) | elapsed 406.5s
+epoch 13 | step  3237 | train_loss 0.7441 | val_loss 1.3476 | val_exact 93.71% (fp 0/557) | elapsed 440.0s
+epoch 14 | step  3486 | train_loss 0.7441 | val_loss 1.3382 | val_exact 93.83% (fp 0/557) * | elapsed 473.6s
+epoch 15 | step  3735 | train_loss 0.7441 | val_loss 1.3421 | val_exact 93.77% (fp 0/557) | elapsed 507.3s
+epoch 16 | step  3984 | train_loss 0.7440 | val_loss 1.3394 | val_exact 93.83% (fp 0/557) | elapsed 540.7s
+Saved checkpoint -> /content/runs_full/full_ext5m_bitnet_bpe1024
+Trained full_ext5m_bitnet_bpe1024 in 571.0s
+--- EVAL full_ext5m_bitnet_bpe1024 on public_bench ---
+
+n=300 exact=96.0% drop_fp=0/100 kind=100% amount=100% direction=100% bank=98% last4=99% merchant=98%
+  MISS bank        want=None got='PNB' | Refund of Rs.8,185.50 credited to your Credit Card XX2388 from FirstCry on 07-03
+  MISS last4       want=None got='7655' | SBI: INR 81,601.57 credited to your account XX7655 on 28/03/2025. NEFT-705469756
+  MISS merchant    want='your account' got=None | SBI: INR 81,601.57 credited to your account XX7655 on 28/03/2025. NEFT-705469756
+  MISS bank        want=None got='PNB' | Refund of Rs.43,445.00 credited to your Credit Card XX6048 from Tata Cliq on 04/
+  MISS last4       want=None got='7828' | SBI: INR 38,902.90 credited to your account XX7828 on 02/06/2024. NEFT-796475856
+{
+  "name": "FULL_full_ext5m_bitnet_bpe1024_public_bench",
+  "arch": "dense",
+  "task_head": "extractor",
+  "tokenizer": "bpe",
+  "vocab_size": 1024,
+  "set": "public_bench.jsonl",
+  "n": 300,
+  "exact": 0.96,
+  "exact_ci95": [
+    0.9367,
+    0.98
+  ],
+  "kind": 1.0,
+  "fields": {
+    "kind": 1.0,
+    "amount": 1.0,
+    "direction": 1.0,
+    "bank": 0.98,
+    "last4": 0.9867,
+    "merchant": 0.9833
+  },
+  "drop_fp": 0,
+  "drop_total": 100,
+  "total_params": 5241766,
+  "active_params": 5241766,
+  "embedding_params": 262144,
+  "est_fp16_mb": 10.0,
+  "est_int4_mb": 2.75,
+  "est_1p58_mb": 1.25,
+  "flops_per_sms": 627045840,
+  "linear_flops": 597554640,
+  "attn_flops": 29491200,
+  "mean_prompt_tokens": 60,
+  "mean_gen_tokens": 0,
+  "cpu_ms_mean": 36.37,
+  "cpu_ms_p50": 36.29,
+  "cpu_ms_p90": 39.09,
+  "gpu_ms_p50": 2.75,
+  "peak_rss_mb": 1284.5,
+  "eval_loops": 4,
+  "loop_cd_alpha": 0.0,
+  "device": "cuda",
+  "seed": 0,
+  "optimizer": "adamw",
+  "train_rows": 15934,
+  "epochs": 16,
+  "git_commit": "unknown"
+}
+Updated research/results/results.jsonl and research/results/leaderboard.md
+--- EVAL full_ext5m_bitnet_bpe1024 on test_unseen_tpl ---
+
+n=1688 exact=95.9% drop_fp=0/612 kind=99% amount=99% direction=100% bank=99% last4=100% merchant=97%
+  MISS merchant    want=None got='upi-bsnl' | Axis Bank: INR 4,096.00 debited from A/c 9794 on 12-Feb-24. Info: UPI-BSNL. Bal:
+  MISS merchant    want=None got='upi-ajio' | Axis Bank: INR 36608 debited from A/c 5240 on 11-07-2024. Info: UPI-Ajio. Bal: R
+  MISS kind        want='CARD_PAYMENT' got='DROP' | Your HDFC BANK CREDIT CARD bill payment is successful. Total amount paid: Rs. 38
+  MISS amount      want=3828.03 got=None | Your HDFC BANK CREDIT CARD bill payment is successful. Total amount paid: Rs. 38
+  MISS bank        want='HDFC' got=None | Your HDFC BANK CREDIT CARD bill payment is successful. Total amount paid: Rs. 38
+{
+  "name": "FULL_full_ext5m_bitnet_bpe1024_test_unseen_tpl",
+  "arch": "dense",
+  "task_head": "extractor",
+  "tokenizer": "bpe",
+  "vocab_size": 1024,
+  "set": "test_unseen_tpl.jsonl",
+  "n": 1688,
+  "exact": 0.9591,
+  "exact_ci95": [
+    0.9496,
+    0.9686
+  ],
+  "kind": 0.9858,
+  "fields": {
+    "kind": 0.9858,
+    "amount": 0.9852,
+    "direction": 1.0,
+    "bank": 0.9852,
+    "last4": 1.0,
+    "merchant": 0.9739
+  },
+  "drop_fp": 0,
+  "drop_total": 612,
+  "total_params": 5241766,
+  "active_params": 5241766,
+  "embedding_params": 262144,
+  "est_fp16_mb": 10.0,
+  "est_int4_mb": 2.75,
+  "est_1p58_mb": 1.25,
+  "flops_per_sms": 715108400,
+  "linear_flops": 677228592,
+  "attn_flops": 37879808,
+  "mean_prompt_tokens": 68,
+  "mean_gen_tokens": 0,
+  "cpu_ms_mean": null,
+  "cpu_ms_p50": null,
+  "cpu_ms_p90": null,
+  "gpu_ms_p50": 3.25,
+  "peak_rss_mb": 1245.0,
+  "eval_loops": 4,
+  "loop_cd_alpha": 0.0,
+  "device": "cuda",
+  "seed": 0,
+  "optimizer": "adamw",
+  "train_rows": 15934,
+  "epochs": 16,
+  "git_commit": "unknown"
+}
+Updated research/results/results.jsonl and research/results/leaderboard.md
+
+================ ONNX EXPORT & INT8 ACCURACY/LATENCY: full_ext5m_bpe1024 ================
+/content/sms-pocket-parser/research/scripts/export_onnx.py:89: DeprecationWarning: You are using the legacy TorchScript-based ONNX export. Starting in PyTorch 2.9, the new torch.export-based ONNX exporter has become the default. Learn more about the new export logic: https://docs.pytorch.org/docs/stable/onnx_export.html. For exporting control flow: https://pytorch.org/tutorials/beginner/onnx/export_control_flow_model_to_onnx_tutorial.html
+  torch.onnx.export(
+/content/sms-pocket-parser/research/arch/components.py:76: TracerWarning: Converting a tensor to a Python boolean might cause the trace to be incorrect. We can't record the data flow of Python values, so this value will be treated as a constant in the future. This means that the trace might not generalize to other inputs!
+  if end > self.cos_cached.shape[2]:
+Exported ONNX (extractor) -> /content/onnx_v2/full_ext5m_bpe1024.onnx (20.42 MB)
+WARNING:root:Please consider to run pre-processing before quantization. Refer to example: https://github.com/microsoft/onnxruntime-inference-examples/blob/main/quantization/image_classification/cpu/ReadMe.md 
+Quantized INT8 ONNX -> /content/onnx_v2/full_ext5m_bpe1024.int8.onnx (6.40 MB)
+Traceback (most recent call last):
+  File "/content/sms-pocket-parser/research/scripts/export_onnx.py", line 153, in <module>
+    main()
+    ~~~~^^
+  File "/content/sms-pocket-parser/research/scripts/export_onnx.py", line 149, in main
+    export_checkpoint(args.checkpoint, args.out, args.seq_len, args.loops, args.quantize_int8, args.bench_ort)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/sms-pocket-parser/research/scripts/export_onnx.py", line 122, in export_checkpoint
+    sess = ort.InferenceSession(str(final_onnx), sess_options=sess_opts, providers=["CPUExecutionProvider"])
+  File "/usr/local/lib/python3.13/dist-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 694, in __init__
+    self._create_inference_session(providers, provider_options, disabled_optimizers)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 764, in _create_inference_session
+    sess.initialize_session(providers, provider_options, disabled_optimizers)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+onnxruntime.capi.onnxruntime_pybind11_state.InvalidArgument: [ONNXRuntimeError] : 2 : INVALID_ARGUMENT : Invalid model. Node input '/model/layers.0/norm1/Cast_1_output_0' is not a graph input, initializer, or output of a previous node.
+Traceback (most recent call last):
+  File "/content/run_full_bench.py", line 56, in <module>
+    subprocess.run([
+    ~~~~~~~~~~~~~~^^
+        "python3", "-u", f"{REPO}/research/scripts/export_onnx.py",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        "--checkpoint", ckpt, "--out", onnx_p, "--seq-len", "65", "--quantize-int8", "--bench-ort", "100",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ], check=True)
+    ^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['python3', '-u', '/content/sms-pocket-parser/research/scripts/export_onnx.py', '--checkpoint', '/content/runs_full/full_ext5m_bpe1024', '--out', '/content/onnx_v2/full_ext5m_bpe1024.onnx', '--seq-len', '65', '--quantize-int8', '--bench-ort', '100']' returned non-zero exit status 1.

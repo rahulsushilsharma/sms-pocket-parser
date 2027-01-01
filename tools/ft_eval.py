@@ -18,6 +18,7 @@ import time
 
 INSTR = "Extract this bank SMS as JSON with kind, amount, direction, bank, last4, merchant."
 FIELDS = ["kind", "amount", "direction", "bank", "last4", "accountType", "cardType", "merchant", "balance", "ref"]
+TRAINED = ["kind", "amount", "direction", "bank", "last4", "merchant"]  # the fields the extractor is trained to output
 
 
 def user_msg(body):

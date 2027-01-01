@@ -27,11 +27,20 @@ quantized to dynamic INT8 `MatMul` weights. It replaces the earlier generative b
 MNN-Pocket-0.3B (300M parameters, 170 MB int4, 647 ms median and 490 MB peak RSS on a Pixel 8, 91.4% exact on the
 private real-inbox test).
 
+**Positioning:** these models are not absolute accuracy SOTA. Pretrained 13.49M `ELECTRA-Small` scores 97.67% on
+`public_bench` and 97.81% on unseen templates (99.42% on unseen banks), versus 96.00% / 96.21% / 99.82% for our best
+scratch 5M bundle. The case for the 2M/5M extractors is on-device deployment economics: 2.98–6.11 MB INT8 files,
+2.69–5.14 ms Pixel 8 latency, and a 1024-token domain tokenizer. On the real-inbox test split (n=162, 88 DROP, one
+inbox), the 97.53% score beats the 300M baseline (91.4%) by 6.1 points (exact two-sided McNemar p=0.0064, paired
+bootstrap 95% CI +2.47 to +10.49 points), and 0/88 DROP false positives has a one-sided 95% Clopper–Pearson upper
+bound of 3.35% (not zero).
+
 ## Models
 
-Four verified bundles are attached to GitHub release
+Four verified bundles and the public archive `sms_public_data_v6.tgz` are attached to GitHub release
 [`v2.0.0-research`](https://github.com/rahulsushilsharma/sms-pocket-parser/releases/tag/v2.0.0-research) with
-`SHA256SUMS.txt`. Each bundle is three files: `<name>.int8.onnx`, `<name>.tokenizer.json`, `<name>.config.json`.
+`SHA256SUMS.txt`. Each model bundle is three files: `<name>.int8.onnx`, `<name>.tokenizer.json`,
+`<name>.config.json`.
 
 | bundle | params | disk | real-inbox gold (n=162) | public bench (n=300) | unseen templates (n=1,688) | unseen banks (n=1,710) | Pixel 8 p50 (4T) | peak RSS |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -40,18 +49,27 @@ Four verified bundles are attached to GitHub release
 | `full_ext2m_bpe1024` | 2.18M | **2.98 MB** | **97.53%** (0/88 FP) | 95.67% | **98.05%** | — | **2.69 ms** | **33.9 MB** |
 | `v2_ext2m_bpe1024_bankaug` | 2.18M | **2.98 MB** | 95.06% (2/88 FP) | **96.00%** | 97.99% | 67.60% | **2.69 ms** | **33.9 MB** |
 
-- `full_*` bundles train on all banks (`splits_full`, 15,934 rows). `v2_*` bundles train on `train_research` (13,513
-  rows) with `KOTAK` and `RBL` completely held out, plus synthetic bank augmentation (`--bank-aug-prob 0.35`).
+- `full_*` bundles train on all banks (`splits_full`, 15,934 rows = `train_research` + `val_id` +
+  `test_holdout_bank`). `v2_*` bundles train on `train_research` (13,513 rows) with `KOTAK` and `RBL` completely
+  held out, plus synthetic bank augmentation (`--bank-aug-prob 0.35`). `test_holdout_bank` is only an unseen-bank
+  test for `v2_*` models, never for `full_*`.
 - `v2_ext5m_bpe1024_bankaug` is the strongest all-round choice: it keeps 97.53% on real SMS and 99.82% when the bank
   never appeared in training. `full_ext2m_bpe1024` is the smallest and fastest, with the best seen-bank unseen-template
   score. `v2_ext2m_bpe1024_bankaug` is weaker on real SMS and unseen banks.
 - `public_bench` shares 97% of template skeletons with the original public training pool, so it is a sanity check, not
   an out-of-distribution test. `test_unseen_tpl` (368 unseen skeletons) and `test_holdout_bank` (only `KOTAK`/`RBL`)
-  are the blind OOD tests.
+  are the OOD tests; they were reused during model development (see the evaluation note below), not single-shot blind.
 - Pixel 8 timings (ONNX Runtime Android 1.20.0 C API, CPU, 4 threads) were measured on the `full_*` INT8 graphs; the
   `v2_*` bundles have the same architecture and file size. 1-thread p50 is 6.40 ms (5M) and 3.19 ms (2M).
-- The `v2_ext5m_bpe1024_bankaug` public-bench score is the INT8 result (95.33% in FP32; one row of 300 differs). The
-  other three match FP32 exactly.
+- Dynamic INT8 is near-lossless, not bit-exact: the `v2_ext5m_bpe1024_bankaug` public-bench score is the INT8
+  result (95.33% in FP32; one row of 300 differs), and the other three public-bench scores match FP32 exactly. On
+  unseen banks, `v2_ext5m` is 99.82% in both precisions while `v2_ext2m` moves from 67.89% to 68.07%.
+- Pixel 8 timings were measured on the `full_*` INT8 graphs; `v2_*` has the same architecture and file size but was
+  not separately re-benchmarked. Held-out template/bank test sets were reused during model development (30/18/24
+  logged evaluations on `test_unseen_tpl` / `test_holdout_bank` / `public_bench`) and are not single-shot blind.
+  Paired tests, bootstrap CIs and DROP-FP bounds are in `research/results/significance_tests.json`. A 3-seed variance
+  run for the bank-augmented 5M recipe is scripted in `research/scripts/run_v2_bankaug_seeds.py` but is not yet
+  complete; only the single-seed `v2_ext5m` result is reported.
 
 ## Files
 
@@ -86,8 +104,10 @@ Four verified bundles are attached to GitHub release
   - `amount`: first number matching `\d[\d,]*(?:\.\d{1,2})?`, normalized to a 2-decimal string without commas.
     `last4`: last 4 digits of the span. `merchant`: sliced text, then snapped to the closest span of up to 7 SMS
     tokens (`FallbackJson.snap` / `tools/ft_eval.py:snap`; the published scores assume this snap).
-  - `android/PocketExtractorOnnx.kt` is the reference decoder; `research/scripts/run_colab_v2_closures.py`
-    (`verify_onnx_accuracy`) is the Python equivalent.
+  - `android/PocketExtractorOnnx.kt` is the reference decoder; `tools/infer_onnx.py` is a standalone Python 1:1
+    port (no torch required) and `research/tests/test_onnx_decoder.py` checks Kotlin/Python constant parity,
+    synthetic decoding, published INT8 scores, and ONNX-vs-PyTorch checkpoint agreement. `research/scripts/run_colab_v2_closures.py`
+    (`verify_onnx_accuracy`) is the older inline Python equivalent.
 
 ## Output
 
@@ -159,12 +179,14 @@ kind_logits, dir_logits, bank_logits, span_logits = sess.run(
 
 All training data is public or synthetic. No real user SMS is in the training set.
 
-- Public leak-checked archive `sms_public_data_v6.tgz`, built from
+- Public leak-checked archive `sms_public_data_v6.tgz` (attached to the release; SHA-256
+  `e6d80a61a3d7c62b76929393b088b5a2f7b5cc4458aa2b28c70cd22348a2cbcb`), built from
   [Ranjit0034/finee-dataset](https://huggingface.co/datasets/Ranjit0034/finee-dataset) (synthetic Indian bank SMS,
   labelled by a rule-based parser) and template-generated synthetic SMS: card payments, ATM and self transfers,
   refunds, and hard negatives (offers, OTPs, due and statement reminders, declined and failed payments, mandates,
-  collect requests).
-- `splits_full` for the `full_*` bundles: 15,934 rows, all banks.
+  collect requests). It has `train.jsonl`, `eval_dev.jsonl`, `eval_test.jsonl`; rebuild splits with
+  `research/scripts/make_splits.py`.
+- `splits_full` for the `full_*` bundles: 15,934 rows, all banks (`make_full_split.py`).
 - `train_research` for the `v2_*` bundles: 13,513 rows with `KOTAK` and `RBL` removed.
 - **Bank augmentation:** with probability 0.35 per row, labelled bank mentions are replaced with fictional bank names
   or random 3–4 letter codes (zero overlap with real banks) and the bank label becomes `OTHER`, so the pointer head
@@ -189,10 +211,16 @@ Exact match means all 6 fields are correct after the shared normalization in `to
 | `test_holdout_bank` | 1,710 | rows from `KOTAK` and `RBL`, both removed from `train_research` |
 | real-inbox `gold_test` | 162 | hand-verified real SMS from one person's inbox (88 DROP), scored locally on the device; released as aggregate metrics only, not as data |
 
-Results for all four bundles are in the table at the top. On the real-inbox gold split, `full_ext5m_bpe1024`,
-`full_ext2m_bpe1024` and `v2_ext5m_bpe1024_bankaug` each score 97.53% (95% CI 95.06–99.38%, 0/88 DROP FP), versus
-91.4% (0/88 DROP FP) for the 300M MNN-Pocket-0.3B baseline on the same split. On the full 300-row public
-benchmark, the 5M and 2M models score 96.00% and 95.67% respectively, against 91.7% for the baseline.
+Results for all four bundles are in the table at the top. On the real-inbox gold split (single inbox, n=162, 88
+DROP), `full_ext5m_bpe1024`, `full_ext2m_bpe1024` and `v2_ext5m_bpe1024_bankaug` each score 97.53% (95% CI
+95.06–99.38%, 0/88 DROP FP; one-sided 95% upper bound on DROP-FP rate 3.35%), versus 91.4% (0/88 DROP FP) for the
+300M MNN-Pocket-0.3B baseline on the same split. The paired exact McNemar test is p=0.0064 (11 vs 1 discordant;
+bootstrap 95% CI +2.47 to +10.49 points); `v2_ext2m_bpe1024_bankaug` is 95.06% (2/88 FP, upper bound 6.98%,
+p=0.146). On the full 300-row public benchmark, `full_ext5m` / `full_ext2m` score 96.00% / 95.67% (INT8) against
+91.7% for the baseline; `v2_ext5m` is 95.00% INT8 (95.33% FP32) with paired p=0.110. `ELECTRA-Small` (13.49M
+pretrained) leads at 97.67% on public_bench and 97.81% on unseen templates, and 99.42% on unseen banks. See
+`research/results/significance_tests.json` for all paired tests and DROP bounds, and
+`research/results/EXPERIMENT_REPORT.md` for the full suite.
 
 Latency and memory on a Google Pixel 8 (Tensor G3, Android, arm64-v8a, ONNX Runtime Android 1.20.0, 4 threads):
 
@@ -208,6 +236,11 @@ That is up to 241x faster, 14.4x less RAM and 57x smaller.
 
 ## Limits
 
+- The real-inbox gold split is small (n=162, 88 DROP) and from one inbox; the 0/88 DROP FP count has a one-sided
+  95% upper bound of 3.35%. It is not a population estimate. Held-out template/bank test sets were reused during
+  development and results are not single-shot blind.
+- Dynamic INT8 is near-lossless, not bit-exact (one public-bench row differs for `v2_ext5m`); Pixel 8 timing was not
+  separately measured on the `v2_*` graph. The 3-seed bank-augmentation variance run is scripted but not complete.
 - Indian bank, card and UPI SMS in English only. Regional-language and Hinglish SMS are not supported.
 - SMS bodies are clipped to 600 characters; the model reads at most 1022 tokens.
 - The merchant span is sometimes cut to the first word of a long merchant name; snapping to the SMS text fixes most
